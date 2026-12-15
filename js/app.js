@@ -19,6 +19,7 @@
     "clock.arrow.circlepath": `<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
     "number": `<svg viewBox="0 0 24 24"><path d="M10 4L7 20M17 4l-3 20M4 9h16M3 15h16"/></svg>`,
     "moon.zzz": `<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`,
+    "slider.horizontal.3": `<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" style="fill:#000;"/><circle cx="15" cy="12" r="2" style="fill:#000;"/><circle cx="10" cy="18" r="2" style="fill:#000;"/></svg>`,
     "arrow.up.right.square": `<svg viewBox="0 0 24 24"><path d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/><path d="M14 4h6v6"/><path d="M10 14L20 4"/></svg>`,
     "iphone.and.arrow.forward": `<svg viewBox="0 0 24 24"><rect x="4" y="3" width="10" height="18" rx="2.5"/><path d="M14 12h7"/><path d="M18 9l3 3-3 3"/></svg>`,
   };
@@ -33,10 +34,17 @@
     activeTab: "schedule",
     weekOffset: 0,
     selectedDay: todayIdx,
-    tenantName: "ВГУ им. П.М. Машерова",
+    tenant: null,
+    tenants: [],
+    tenantName: "Uni Box",
     user: null,
     settings: { ...UniBoxAPI.defaultSettings },
     scheduleData: null,
+    loadingSchedule: true,
+    faculties: [],
+    groups: [],
+    teachers: [],
+    draftMode: "student",
   };
 
   function hydrateIcons(root = document) {
@@ -56,30 +64,111 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.classList.remove("is-visible");
-    }, 1800);
+    }, 1900);
+  }
+
+  function syncTabBarUI() {
+    document.querySelectorAll(".ios-tab[data-tab]").forEach((b) => {
+      b.classList.toggle("is-active", b.getAttribute("data-tab") === state.activeTab);
+    });
+  }
+
+  async function loadCatalogForCurrentMode() {
+    const mode = state.draftMode || (state.settings.work_mode === "teacher" ? "teacher" : "student");
+    try {
+      if (mode === "teacher") {
+        if (state.teachers.length === 0) {
+          state.teachers = await UniBoxAPI.fetchTeachers();
+        }
+      } else {
+        if (state.faculties.length === 0) {
+          state.faculties = await UniBoxAPI.fetchFaculties();
+        }
+        const fac = state.settings.faculty_name || (state.faculties[0]?.name ?? "");
+        if (fac) {
+          state.groups = await UniBoxAPI.fetchGroups(fac);
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function refreshSchedule(offset = state.weekOffset) {
+    state.loadingSchedule = true;
+    if (state.activeTab === "schedule") renderScreen();
+    try {
+      state.scheduleData = await UniBoxAPI.fetchSchedule(offset);
+    } catch (_) {
+      state.scheduleData = { configured: false, days: [] };
+    } finally {
+      state.loadingSchedule = false;
+      if (state.activeTab === "schedule") renderScreen();
+    }
   }
 
   function renderScreen() {
+    syncTabBarUI();
+
     if (state.activeTab === "schedule") {
       container.innerHTML = ScheduleView.render(state);
       ScheduleView.bindEvents(container, state, async (patch) => {
         const weekChanged = typeof patch.weekOffset === "number" && patch.weekOffset !== state.weekOffset;
         Object.assign(state, patch);
         if (weekChanged) {
-          state.scheduleData = await UniBoxAPI.fetchSchedule(state.weekOffset);
+          await refreshSchedule(state.weekOffset);
+          return;
         }
         renderScreen();
       });
     } else if (state.activeTab === "profile") {
       container.innerHTML = ProfileView.render(state);
       ProfileView.bindEvents(container, state, (updatedUser) => {
-        state.user = updatedUser;
+        state.user = { ...state.user, ...updatedUser };
         renderScreen();
       }, showToast);
     } else if (state.activeTab === "settings") {
       container.innerHTML = SettingsView.render(state);
-      SettingsView.bindEvents(container, state, (nextSettings) => {
-        state.settings = nextSettings;
+      SettingsView.bindEvents(container, state, {
+        onTenantChange: async (slug) => {
+          await UniBoxAPI.updateTenant(slug);
+          const boot = await UniBoxAPI.fetchBootstrap();
+          state.user = boot.user;
+          state.tenant = boot.tenant;
+          state.tenants = boot.tenants.length ? boot.tenants : state.tenants;
+          state.tenantName = boot.tenant?.name || slug;
+          state.settings = { ...UniBoxAPI.defaultSettings, ...boot.storage };
+          state.faculties = [];
+          state.groups = [];
+          state.teachers = [];
+          await loadCatalogForCurrentMode();
+          await refreshSchedule(state.weekOffset);
+          renderScreen();
+        },
+        onModeDraftChange: async (mode) => {
+          state.draftMode = mode;
+          await loadCatalogForCurrentMode();
+          renderScreen();
+        },
+        onFacultyChange: async (facultyName) => {
+          state.settings.faculty_name = facultyName;
+          state.settings.group_name = "";
+          state.groups = facultyName ? await UniBoxAPI.fetchGroups(facultyName) : [];
+          renderScreen();
+        },
+        onApplyWorkMode: async (primaryPayload) => {
+          await UniBoxAPI.updateWorkMode(primaryPayload);
+          state.settings = {
+            ...state.settings,
+            work_mode: primaryPayload.mode,
+            faculty_name: primaryPayload.faculty_name || "",
+            group_name: primaryPayload.group_name || "",
+            teacher: primaryPayload.teacher || "",
+          };
+          state.weekOffset = 0;
+          await refreshSchedule(0);
+        },
+        onDisplayToggle: (key, val) => {
+          state.settings[key] = val;
+        },
       }, showToast);
     }
 
@@ -88,14 +177,15 @@
 
   function bindTabBar() {
     document.querySelectorAll(".ios-tab[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         const tab = btn.getAttribute("data-tab");
         if (!tab || tab === state.activeTab) return;
         state.activeTab = tab;
-        document.querySelectorAll(".ios-tab[data-tab]").forEach((b) => {
-          b.classList.toggle("is-active", b.getAttribute("data-tab") === tab);
-        });
         renderScreen();
+        if (tab === "settings") {
+          await loadCatalogForCurrentMode();
+          renderScreen();
+        }
       });
     });
   }
@@ -104,18 +194,25 @@
     UniBoxAPI.initTelegram();
     hydrateIcons(document);
     bindTabBar();
-
-    const [bootData, scheduleData] = await Promise.all([
-      UniBoxAPI.fetchBootstrap(),
-      UniBoxAPI.fetchSchedule(0),
-    ]);
-
-    state.user = bootData.user;
-    state.tenantName = bootData.tenant?.name || "ВГУ им. П.М. Машерова";
-    state.settings = { ...UniBoxAPI.defaultSettings, ...(bootData.storage || {}) };
-    state.scheduleData = scheduleData;
-
     renderScreen();
+
+    try {
+      const bootData = await UniBoxAPI.fetchBootstrap();
+      state.user = bootData.user;
+      state.tenant = bootData.tenant;
+      state.tenants = bootData.tenants;
+      state.tenantName = bootData.tenant?.name || "Uni Box";
+      state.settings = { ...UniBoxAPI.defaultSettings, ...bootData.storage };
+      state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
+    } catch (_) {
+      const fallback = UniBoxAPI.getFallbackState();
+      state.user = fallback.user;
+      state.tenant = fallback.tenant;
+      state.tenantName = fallback.tenant.name;
+      state.settings = fallback.storage;
+    }
+
+    await refreshSchedule(0);
   }
 
   boot();
