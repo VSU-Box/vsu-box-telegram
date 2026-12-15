@@ -56,10 +56,13 @@ const ScheduleView = (() => {
       const sMon = String(start.getMonth() + 1).padStart(2, "0");
       const eDay = String(end.getDate()).padStart(2, "0");
       const eMon = String(end.getMonth() + 1).padStart(2, "0");
-      const year = end.getFullYear();
       return {
-        top: `${sDay}.${sMon}–${eDay}.${eMon}`,
-        bottom: `${year}`, }; } return { top: weekOffset === 0 ? "Эта неделя" : `${weekOffset > 0 ? "+" + weekOffset : weekOffset} нед.`,
+        top: `${sDay}.${sMon}`,
+        bottom: `${eDay}.${eMon}.${end.getFullYear()}`,
+      };
+    }
+    return {
+      top: weekOffset === 0 ? "Эта неделя" : `${weekOffset > 0 ? "+" + weekOffset : weekOffset} нед.`,
       bottom: weekOffset === 0 ? "Текущая" : "Смещение",
     };
   }
@@ -89,7 +92,7 @@ const ScheduleView = (() => {
           </div>
         </header>
         <div class="ios-empty-card">
-          <div class="sf-icon" data-sf="slider.horizontal.3" style="width:34px;height:34px;margin:0 auto 10px;color:var(--ios-blue);"></div>
+          <div class="sf-icon" data-sf="slider.horizontal.3" style="width:36px;height:36px;margin:0 auto 10px;color:var(--ios-blue);"></div>
           <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:6px;">Требуется настройка</div>
           <div style="font-size:13px;">Выберите вуз, факультет и группу или преподавателя в настройках.</div>
           <button class="ios-pill-btn" id="open-settings-from-empty" type="button">Открыть настройки</button>
@@ -129,9 +132,9 @@ const ScheduleView = (() => {
     if (lessons.length === 0) {
       listHtml = `
         <div class="ios-empty-card">
-          <div class="sf-icon" data-sf="moon.zzz" style="width:36px;height:36px;margin:0 auto 10px;color:var(--ios-blue);"></div>
-          <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:4px;">Здесь пусто</div>
-          <div style="font-size:13px;">Пар на этот день нет. Отдыхайте!</div>
+          <div class="sf-icon" data-sf="moon.zzz" style="width:40px;height:40px;margin:0 auto 10px;color:var(--ios-blue);"></div>
+          <div style="font-size:20px;font-weight:800;color:#fff;margin-bottom:6px;">Здесь пусто</div>
+          <div style="font-size:14px;">Пар на этот день нет. Отдыхайте!</div>
         </div>
       `;
     } else {
@@ -163,18 +166,14 @@ const ScheduleView = (() => {
         const hasChanges = Boolean(lesson.has_changes || lesson.change);
 
         listHtml += `
-          <article class="lesson-row-card ${isNow ? "is-current" : ""}">
+          <article class="lesson-row-card">
             <div class="lesson-left">
               <div class="lesson-times">
                 <span class="lesson-time-start">${parsed ? parsed.startStr : (lesson.time || "")}</span>
                 ${parsed?.endStr ? `<span class="lesson-time-end">${parsed.endStr}</span>` : ""}
               </div>
-              <h3 class="lesson-title">${escapeHtml(subject)}</h3>${classroom ? `
-                <div class="lesson-room">
-                  <span class="sf-icon" data-sf="mappin.and.ellipse" style="width:14px;height:14px;color:var(--ios-blue);"></span>
-                  <span>${escapeHtml(classroom)}</span>
-                </div>
-              ` : ""}
+              <h3 class="lesson-title">${escapeHtml(subject)}</h3>
+              ${classroom ? `<div class="lesson-room">${escapeHtml(classroom)}</div>` : ""}
               <div class="pill-list">
                 ${isNow ? `<span class="pill-tag">Сейчас</span>` : ""}
                 ${numVisible && lesson.number ? `<span class="pill-tag">${lesson.number} пара</span>` : ""}
@@ -188,7 +187,7 @@ const ScheduleView = (() => {
                 <div class="teacher-circle">
                   ${photoUrl
                     ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(teacher)}" />`
-                    : `<span class="sf-icon" data-sf="person.fill" style="width:22px;height:22px;"></span>`
+                    : `<span class="sf-icon" data-sf="person.fill" style="width:20px;height:20px;"></span>`
                   }
                 </div>
                 <span class="teacher-label">${escapeHtml(teacher)}</span>
@@ -225,7 +224,7 @@ const ScheduleView = (() => {
       <div class="ios-native-card">
         <div>
           <div class="ios-row-title">Учёба, мультирасписание и заметки</div>
-          <div class="ios-row-desc">Полный функционал доступен в приложении Uni Box для iOS и Mac</div>
+          <div class="ios-row-desc">Доступны в приложении Uni Box для iOS и Mac</div>
         </div>
         <button class="ios-link-btn" id="open-native-btn" type="button">
           <span>Открыть</span>

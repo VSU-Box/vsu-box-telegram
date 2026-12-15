@@ -1,18 +1,18 @@
 :root {
   --bg-black: #000000;
+  --bg-surface: #121214;
   --bg-card: #1c1c1e;
-  --bg-card-2: #242427;
+  --bg-card-elevated: #242427;
   --bg-dock: #171719;
-  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-hairline: rgba(255, 255, 255, 0.10);
   --text-primary: #ffffff;
   --text-secondary: rgba(255, 255, 255, 0.56);
-  --text-muted: rgba(255, 255, 255, 0.38);
+  --text-dim: rgba(255, 255, 255, 0.36);
   --ios-blue: #0a84ff;
-  --ios-blue-border: rgba(10, 132, 255, 0.85);
   --ios-blue-soft: rgba(10, 132, 255, 0.14);
   --ios-orange: #ff9f0a;
   --ios-purple: #bf5af2;
-  --ios-green: #30d158;
+  --ios-red: #eb423d;
 }
 
 * {
@@ -36,7 +36,6 @@ html, body {
   position: relative;
 }
 
-/* Фоновый узор UniDots для расписания (положи UniDots.png в assets/UniDots.png при наличии) */
 .ios-app.has-dots::before {
   content: "";
   position: fixed;
@@ -45,7 +44,7 @@ html, body {
   width: 360px;
   height: 360px;
   background-image:
-    radial-gradient(rgba(10, 132, 255, 0.22) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(10, 132, 255, 0.20) 1.5px, transparent 1.5px),
     url("../assets/UniDots.png");
   background-size: 16px 16px, contain;
   background-repeat: repeat, no-repeat;
@@ -60,10 +59,9 @@ html, body {
   z-index: 1;
   max-width: 480px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom));
+  padding: max(16px, env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));
 }
 
-/* SF Symbols */
 .sf-icon {
   display: inline-flex;
   align-items: center;
@@ -83,7 +81,7 @@ html, body {
   stroke-linejoin: round;
 }
 
-/* Верхний заголовок экрана */
+/* Шапка расписания как в ScheduleScreenV2 */
 .ios-top-bar {
   display: flex;
   align-items: center;
@@ -95,19 +93,18 @@ html, body {
 .ios-screen-title {
   margin: 0;
   font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 900;
+  letter-spacing: -0.03em;
   line-height: 1.15;
 }
 
 .ios-screen-sub {
   margin: 3px 0 0;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
-/* Кнопки-шевроны переключения недели как в ScheduleScreen */
 .week-controls {
   display: inline-flex;
   align-items: center;
@@ -118,7 +115,7 @@ html, body {
   width: 35px;
   height: 35px;
   border-radius: 10px;
-  border: 1px solid var(--ios-blue-border);
+  border: 1px solid var(--ios-blue);
   background: var(--bg-black);
   color: var(--ios-blue);
   display: inline-flex;
@@ -132,7 +129,7 @@ html, body {
 }
 
 .week-range-box {
-  min-width: 62px;
+  min-width: 60px;
   text-align: center;
   cursor: pointer;
 }
@@ -151,14 +148,14 @@ html, body {
   color: var(--text-secondary);
 }
 
-/* Полоса дней недели с подписями дат */
+/* Слайдер дней с датами */
 .day-selector {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  background: rgba(0, 0, 0, 0.65);
-  border: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  padding: 3px;
+  padding: 2px;
   margin-bottom: 14px;
 }
 
@@ -166,7 +163,7 @@ html, body {
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 6px 2px;
   display: flex;
   flex-direction: column;
@@ -177,20 +174,20 @@ html, body {
 }
 
 .day-seg-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .day-seg-date {
   font-size: 10px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 
 .day-seg.is-selected {
   background: var(--ios-blue-soft);
   color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--ios-blue-border);
+  box-shadow: inset 0 0 0 1px var(--ios-blue);
 }
 
 .day-seg.is-selected .day-seg-date {
@@ -206,17 +203,13 @@ html, body {
 
 .lesson-row-card {
   background: var(--bg-black);
-  border: 1px solid var(--ios-blue-border);
+  border: 1px solid var(--ios-blue);
   border-radius: 24px;
   padding: 18px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-}
-
-.lesson-row-card.is-current {
-  box-shadow: 0 0 0 1px var(--ios-blue-border), 0 8px 24px rgba(10, 132, 255, 0.14);
 }
 
 .lesson-left {
@@ -232,10 +225,11 @@ html, body {
 }
 
 .lesson-time-start {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.035em;
   line-height: 1.05;
+  color: var(--text-primary);
 }
 
 .lesson-time-end {
@@ -249,16 +243,14 @@ html, body {
   font-size: 17px;
   font-weight: 700;
   line-height: 1.3;
+  color: var(--text-primary);
 }
 
 .lesson-room {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .pill-list {
@@ -273,17 +265,17 @@ html, body {
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--bg-black);
-  border: 1px solid var(--ios-blue-border);
+  border: 1px solid var(--ios-blue);
   color: var(--ios-blue);
 }
 
 .pill-tag.is-purple {
-  border-color: rgba(191, 90, 242, 0.85);
+  border-color: var(--ios-purple);
   color: var(--ios-purple);
 }
 
 .pill-tag.is-orange {
-  border-color: rgba(255, 159, 10, 0.85);
+  border-color: var(--ios-orange);
   color: var(--ios-orange);
 }
 
@@ -297,15 +289,15 @@ html, body {
 }
 
 .teacher-circle {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: var(--bg-black);
-  border: 1px solid var(--ios-blue-border);
+  border: 1px solid var(--ios-blue);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary);
+  color: var(--text-dim);
   overflow: hidden;
 }
 
@@ -321,9 +313,13 @@ html, body {
   line-height: 1.25;
   text-align: center;
   color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-/* Перерыв на кофе */
+/* Перерыв на кофе как CoffeeBreak в iOS */
 .coffee-divider {
   display: flex;
   align-items: center;
@@ -348,9 +344,10 @@ html, body {
   color: var(--ios-blue);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-/* Группы и строки в стиле iOS */
+/* Карточки и списки как в iOS */
 .ios-section-header {
   font-size: 12px;
   font-weight: 600;
@@ -362,7 +359,7 @@ html, body {
 
 .ios-card {
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-hairline);
   border-radius: 24px;
   overflow: hidden;
 }
@@ -373,7 +370,7 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .ios-list-row:last-child {
@@ -389,9 +386,9 @@ html, body {
 }
 
 .ios-icon-badge {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
   background: var(--ios-blue-soft);
   color: var(--ios-blue);
   display: inline-flex;
@@ -413,7 +410,7 @@ html, body {
 
 .ios-input-box {
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .ios-input-box:last-child {
@@ -429,8 +426,8 @@ html, body {
 
 .ios-control {
   width: 100%;
-  background: var(--bg-card-2);
-  border: 1px solid var(--border-subtle);
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-hairline);
   border-radius: 12px;
   padding: 10px 12px;
   color: var(--text-primary);
@@ -451,11 +448,11 @@ textarea.ios-control {
 .mode-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 4px;
   background: var(--bg-black);
-  padding: 4px;
+  padding: 3px;
   border-radius: 12px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-hairline);
 }
 
 .mode-btn {
@@ -465,17 +462,17 @@ textarea.ios-control {
   border-radius: 9px;
   padding: 8px 10px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   font-family: inherit;
   cursor: pointer;
 }
 
 .mode-btn.is-active {
-  background: var(--ios-blue);
-  color: #ffffff;
+  background: var(--ios-blue-soft);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--ios-blue);
 }
 
-/* Переключатель iOS */
 .ios-toggle {
   position: relative;
   width: 50px;
@@ -539,7 +536,7 @@ textarea.ios-control {
 .ios-native-card {
   margin-top: 14px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-hairline);
   border-radius: 24px;
   padding: 16px;
   display: flex;
@@ -564,15 +561,15 @@ textarea.ios-control {
 }
 
 .ios-empty-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  background: var(--bg-black);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 24px;
-  padding: 40px 20px;
+  padding: 44px 20px;
   text-align: center;
   color: var(--text-secondary);
 }
 
-/* Капсульный нижний Dock как в iOS */
+/* Нижний док в стиле iOS */
 .ios-dock-wrap {
   position: fixed;
   left: 16px;
@@ -587,23 +584,25 @@ textarea.ios-control {
   max-width: 420px;
   margin: 0 auto;
   background: var(--bg-dock);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 999px;
-  padding: 5px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
 }
 
 .ios-dock-btn {
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
+  flex: 1;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.65);
   border-radius: 999px;
   height: 44px;
   padding: 0 10px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -619,8 +618,8 @@ textarea.ios-control {
 
 .ios-dock-btn.is-active {
   background: var(--bg-black);
+  border-color: var(--ios-blue);
   color: var(--ios-blue);
-  box-shadow: inset 0 0 0 1px var(--ios-blue-border);
 }
 
 .ios-toast {
@@ -629,7 +628,7 @@ textarea.ios-control {
   bottom: calc(78px + env(safe-area-inset-bottom));
   transform: translateX(-50%) translateY(14px);
   background: #242427;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-hairline);
   color: #ffffff;
   padding: 10px 18px;
   border-radius: 999px;

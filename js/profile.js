@@ -14,7 +14,7 @@ const ProfileView = (() => {
       <div class="ios-card">
         <div class="ios-list-row">
           <div class="ios-row-main">
-            <div class="teacher-circle" style="width:52px;height:52px;">
+            <div class="teacher-circle" style="width:54px;height:54px;">
               ${user.avatarUrl
                 ? `<img src="${escapeAttr(user.avatarUrl)}" alt="${escapeAttr(fullName)}" />`
                 : `<span class="sf-icon" data-sf="person.fill" style="width:20px;height:20px;"></span>`
