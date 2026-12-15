@@ -1,0 +1,122 @@
+(() => {
+  const SF_SVGS = {
+    "calendar.day.timeline.right": `
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 9h18M8 13h6M8 17h4"/></svg>
+    `,
+    "person.crop.circle": `
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="3"/><path d="M6.5 19.2c1.4-2.1 3.3-3.2 5.5-3.2s4.1 1.1 5.5 3.2"/></svg>
+    `,
+    "gearshape": `
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    `,
+    "chevron.left": `<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>`,
+    "chevron.right": `<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`,
+    "mappin.and.ellipse": `<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`,
+    "person": `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>`,
+    "person.fill": `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" style="fill:currentColor;stroke:none;"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" style="fill:currentColor;stroke:none;"/></svg>`,
+    "person.2": `<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8"/><circle cx="17" cy="10" r="2.5"/><path d="M17 14.5c2.2 0 4 1.4 4 3.5"/></svg>`,
+    "cup.and.saucer": `<svg viewBox="0 0 24 24"><path d="M5 8h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8z"/><path d="M16 9h2.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 20h15"/></svg>`,
+    "clock.arrow.circlepath": `<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+    "number": `<svg viewBox="0 0 24 24"><path d="M10 4L7 20M17 4l-3 20M4 9h16M3 15h16"/></svg>`,
+    "moon.zzz": `<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`,
+    "arrow.up.right.square": `<svg viewBox="0 0 24 24"><path d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/><path d="M14 4h6v6"/><path d="M10 14L20 4"/></svg>`,
+    "iphone.and.arrow.forward": `<svg viewBox="0 0 24 24"><rect x="4" y="3" width="10" height="18" rx="2.5"/><path d="M14 12h7"/><path d="M18 9l3 3-3 3"/></svg>`,
+  };
+
+  const container = document.getElementById("screen-container");
+  const toastEl = document.getElementById("toast");
+  let toastTimer = null;
+
+  const todayIdx = Math.min(Math.max((new Date().getDay() + 6) % 7, 0), 5);
+
+  const state = {
+    activeTab: "schedule",
+    weekOffset: 0,
+    selectedDay: todayIdx,
+    tenantName: "ВГУ им. П.М. Машерова",
+    user: null,
+    settings: { ...UniBoxAPI.defaultSettings },
+    scheduleData: null,
+  };
+
+  function hydrateIcons(root = document) {
+    root.querySelectorAll(".sf-icon[data-sf]").forEach((el) => {
+      const name = el.getAttribute("data-sf");
+      if (SF_SVGS[name] && !el.dataset.hydrated) {
+        el.innerHTML = SF_SVGS[name];
+        el.dataset.hydrated = "1";
+      }
+    });
+  }
+
+  function showToast(message) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove("is-visible");
+    }, 1800);
+  }
+
+  function renderScreen() {
+    if (state.activeTab === "schedule") {
+      container.innerHTML = ScheduleView.render(state);
+      ScheduleView.bindEvents(container, state, async (patch) => {
+        const weekChanged = typeof patch.weekOffset === "number" && patch.weekOffset !== state.weekOffset;
+        Object.assign(state, patch);
+        if (weekChanged) {
+          state.scheduleData = await UniBoxAPI.fetchSchedule(state.weekOffset);
+        }
+        renderScreen();
+      });
+    } else if (state.activeTab === "profile") {
+      container.innerHTML = ProfileView.render(state);
+      ProfileView.bindEvents(container, state, (updatedUser) => {
+        state.user = updatedUser;
+        renderScreen();
+      }, showToast);
+    } else if (state.activeTab === "settings") {
+      container.innerHTML = SettingsView.render(state);
+      SettingsView.bindEvents(container, state, (nextSettings) => {
+        state.settings = nextSettings;
+      }, showToast);
+    }
+
+    hydrateIcons(container);
+  }
+
+  function bindTabBar() {
+    document.querySelectorAll(".ios-tab[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.getAttribute("data-tab");
+        if (!tab || tab === state.activeTab) return;
+        state.activeTab = tab;
+        document.querySelectorAll(".ios-tab[data-tab]").forEach((b) => {
+          b.classList.toggle("is-active", b.getAttribute("data-tab") === tab);
+        });
+        renderScreen();
+      });
+    });
+  }
+
+  async function boot() {
+    UniBoxAPI.initTelegram();
+    hydrateIcons(document);
+    bindTabBar();
+
+    const [bootData, scheduleData] = await Promise.all([
+      UniBoxAPI.fetchBootstrap(),
+      UniBoxAPI.fetchSchedule(0),
+    ]);
+
+    state.user = bootData.user;
+    state.tenantName = bootData.tenant?.name || "ВГУ им. П.М. Машерова";
+    state.settings = { ...UniBoxAPI.defaultSettings, ...(bootData.storage || {}) };
+    state.scheduleData = scheduleData;
+
+    renderScreen();
+  }
+
+  boot();
+})();
