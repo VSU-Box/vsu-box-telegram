@@ -11,6 +11,10 @@ const UniBoxAPI = (() => {
     teacher_visible: true,
     coffee_break: true,
     change_lesson_visible: true,
+    work_mode: "",
+    faculty_name: "",
+    group_name: "",
+    teacher: "",
   };
 
   function initTelegram() {
@@ -105,18 +109,16 @@ const UniBoxAPI = (() => {
     if (!initData) return false;
 
     const tgUser = tg?.initDataUnsafe?.user || {};
-    const payload = {
-      init_data: initData,
-      first_name: tgUser.first_name || undefined,
-      last_name: tgUser.last_name || undefined,
-      username: tgUser.username || undefined,
-      device_name: "Telegram Mini App",
-      device_type: "tma",
-    };
-
     const data = await request("/api/auth/telegram", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        init_data: initData,
+        first_name: tgUser.first_name || undefined,
+        last_name: tgUser.last_name || undefined,
+        username: tgUser.username || undefined,
+        device_name: "Telegram Mini App",
+        device_type: "tma",
+      }),
     }, false);
 
     if (data.access_token) {
@@ -168,7 +170,6 @@ const UniBoxAPI = (() => {
       },
       tenants: [],
       storage: { ...defaultSettings },
-      rawStorage: {},
     };
   }
 
@@ -186,30 +187,21 @@ const UniBoxAPI = (() => {
         tenant: data.tenant || null,
         tenants: Array.isArray(data.tenants) ? data.tenants : [],
         storage: extractStorageSettings(data.storage || {}),
-        rawStorage: data.storage || {},
       };
     } catch (err) {
       if (tg?.initData) {
-        try {
-          clearTokens();
-          await authenticateTelegram();
-          const data = await request("/api/users/me/bootstrap");
-          return {
-            user: data.user || {},
-            tenant: data.tenant || null,
-            tenants: Array.isArray(data.tenants) ? data.tenants : [],
-            storage: extractStorageSettings(data.storage || {}),
-            rawStorage: data.storage || {},
-          };
-        } catch (_) {}
+        clearTokens();
+        await authenticateTelegram();
+        const data = await request("/api/users/me/bootstrap");
+        return {
+          user: data.user || {},
+          tenant: data.tenant || null,
+          tenants: Array.isArray(data.tenants) ? data.tenants : [],
+          storage: extractStorageSettings(data.storage || {}),
+        };
       }
       throw err;
     }
-  }
-
-  async function fetchTenants() {
-    const data = await request("/api/tenants");
-    return Array.isArray(data.tenants) ? data.tenants : [];
   }
 
   async function fetchFaculties() {
@@ -218,8 +210,7 @@ const UniBoxAPI = (() => {
   }
 
   async function fetchGroups(facultyName) {
-    const q = encodeURIComponent(facultyName);
-    const data = await request(`/api/schedule/groups?faculty=${q}`);
+    const data = await request(`/api/schedule/groups?faculty=${encodeURIComponent(facultyName)}`);
     if (Array.isArray(data.groups)) return data.groups;
     if (Array.isArray(data.items)) return data.items;
     return [];
@@ -278,7 +269,6 @@ const UniBoxAPI = (() => {
     initTelegram,
     authenticateTelegram,
     fetchBootstrap,
-    fetchTenants,
     fetchFaculties,
     fetchGroups,
     fetchTeachers,

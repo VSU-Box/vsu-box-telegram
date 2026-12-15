@@ -1,27 +1,27 @@
 const SettingsView = (() => {
-  const DISPLAY_TOGGLES = [
+  const TOGGLES = [
     {
       key: "lesson_num_visible",
       title: "Номер пары",
-      subtitle: "Показывать порядковый номер занятия",
+      desc: "Показывать порядковый номер занятия",
       icon: "number",
     },
     {
       key: "teacher_visible",
       title: "Преподаватель",
-      subtitle: "Отображать ФИО и фото преподавателя",
+      desc: "Отображать ФИО и фото преподавателя",
       icon: "person.2",
     },
     {
       key: "coffee_break",
       title: "Перерыв на кофе",
-      subtitle: "Отмечать большие окна между парами",
+      desc: "Показывать разделитель при окне больше 45 минут",
       icon: "cup.and.saucer",
     },
     {
       key: "change_lesson_visible",
       title: "Изменения в расписании",
-      subtitle: "Подсвечивать изменённые занятия",
+      desc: "Отмечать изменённые пары",
       icon: "clock.arrow.circlepath",
     },
   ];
@@ -40,7 +40,7 @@ const SettingsView = (() => {
     const s = state.settings || {};
     const tenants = state.tenants || [];
     const currentSlug = state.tenant?.slug || state.tenant?.id || state.user?.tenantId || "vsu";
-    const workMode = s.work_mode === "teacher" ? "teacher" : "student";
+    const mode = state.draftMode || (s.work_mode === "teacher" ? "teacher" : "student");
 
     const tenantOptions = tenants.map((t) => {
       const slug = t.slug || t.id;
@@ -68,71 +68,71 @@ const SettingsView = (() => {
       return `<option value="${escapeAttr(name)}" ${selected}>${escapeHtml(name)}</option>`;
     }).join("");
 
-    const togglesHtml = DISPLAY_TOGGLES.map((item) => {
+    const togglesHtml = TOGGLES.map((item) => {
       const checked = s[item.key] !== false;
       return `
-        <div class="ios-row">
-          <div class="ios-row-left">
-            <div class="ios-row-icon">
-              <span class="sf-icon" data-sf="${item.icon}" style="width:16px;height:16px;"></span>
+        <div class="ios-list-row">
+          <div class="ios-row-main">
+            <div class="ios-icon-badge">
+              <span class="sf-icon" data-sf="${item.icon}"></span>
             </div>
             <div>
               <div class="ios-row-title">${item.title}</div>
-              <div class="ios-row-sub">${item.subtitle}</div>
+              <div class="ios-row-desc">${item.desc}</div>
             </div>
           </div>
-          <label class="ios-switch">
-            <input type="checkbox" data-setting="${item.key}" ${checked ? "checked" : ""} />
-            <span class="ios-switch-slider"></span>
+          <label class="ios-toggle">
+            <input type="checkbox" data-toggle="${item.key}" ${checked ? "checked" : ""} />
+            <span class="ios-toggle-track"></span>
           </label>
         </div>
       `;
     }).join("");
 
     return `
-      <header class="ios-header">
+      <header class="ios-top-bar">
         <div>
-          <h1 class="ios-title">Настройки</h1>
-          <p class="ios-subtitle">Университет, группа и отображение</p>
+          <h1 class="ios-screen-title">Настройки</h1>
+          <p class="ios-screen-sub">Университет, группа и отображение</p>
         </div>
       </header>
 
-      <div class="ios-section-title">Университет и режим расписания</div>
-      <div class="ios-group">
-        <div class="ios-field">
-          <label for="cfg-tenant">Университет</label>
-          <select id="cfg-tenant" class="ios-select">
+      <div class="ios-section-header">Университет и режим расписания</div>
+      <div class="ios-card">
+        <div class="ios-input-box">
+          <label for="sel-tenant">Университет</label>
+          <select id="sel-tenant" class="ios-control">
             ${tenantOptions || `<option value="${escapeAttr(currentSlug)}">${escapeHtml(state.tenantName || currentSlug)}</option>`}
           </select>
         </div>
 
-        <div class="ios-field">
-          <label>Режим</label>
-          <div class="ios-segmented">
-            <button type="button" class="ios-seg-btn ${workMode === "student" ? "is-active" : ""}" data-mode="student">Студент</button>
-            <button type="button" class="ios-seg-btn ${workMode === "teacher" ? "is-active" : ""}" data-mode="teacher">Преподаватель</button>
+        <div class="ios-input-box">
+          <label>Режим работы</label>
+          <div class="mode-switch">
+            <button type="button" class="mode-btn ${mode === "student" ? "is-active" : ""}" data-mode="student">Студент</button>
+            <button type="button" class="mode-btn ${mode === "teacher" ? "is-active" : ""}" data-mode="teacher">Преподаватель</button>
           </div>
         </div>
 
-        ${workMode === "student" ? `
-          <div class="ios-field">
-            <label for="cfg-faculty">Факультет</label>
-            <select id="cfg-faculty" class="ios-select">
+        ${mode === "student" ? `
+          <div class="ios-input-box">
+            <label for="sel-faculty">Факультет</label>
+            <select id="sel-faculty" class="ios-control">
               <option value="">Выберите факультет</option>
               ${facultyOptions}
             </select>
           </div>
-          <div class="ios-field">
-            <label for="cfg-group">Группа</label>
-            <select id="cfg-group" class="ios-select" ${(state.groups || []).length === 0 ? "disabled" : ""}>
+          <div class="ios-input-box">
+            <label for="sel-group">Группа</label>
+            <select id="sel-group" class="ios-control" ${(state.groups || []).length === 0 ? "disabled" : ""}>
               <option value="">Выберите группу</option>
               ${groupOptions}
             </select>
           </div>
         ` : `
-          <div class="ios-field">
-            <label for="cfg-teacher">Преподаватель</label>
-            <select id="cfg-teacher" class="ios-select">
+          <div class="ios-input-box">
+            <label for="sel-teacher">Преподаватель</label>
+            <select id="sel-teacher" class="ios-control">
               <option value="">Выберите преподавателя</option>
               ${teacherOptions}
             </select>
@@ -140,34 +140,26 @@ const SettingsView = (() => {
         `}
       </div>
 
-      <button class="ios-btn-primary" id="apply-workmode-btn" type="button">Применить режим расписания</button>
+      <button class="ios-pill-btn" id="btn-apply-mode" type="button">Применить режим расписания</button>
 
-      <div class="ios-section-title">Отображение пар</div>
-      <div class="ios-group">${togglesHtml}</div>
+      <div class="ios-section-header">Отображение пар</div>
+      <div class="ios-card">${togglesHtml}</div>
 
-      <div class="ios-section-title">Нативное приложение</div>
-      <div class="ios-group">
-        <div class="ios-row">
-          <div class="ios-row-left">
-            <div class="ios-row-icon">
-              <span class="sf-icon" data-sf="iphone.and.arrow.forward" style="width:16px;height:16px;"></span>
-            </div>
-            <div>
-              <div class="ios-row-title">Открыть Uni Box для iOS / Mac</div>
-              <div class="ios-row-sub">Учёба, зачётка, посещаемость, мультирасписание, экспорт и Premium</div>
-            </div>
-          </div>
-          <button class="ios-native-link" id="open-native-settings" type="button" style="background:none;border:0;cursor:pointer;font-family:inherit;">
-            <span>Открыть</span>
-            <span class="sf-icon" data-sf="chevron.right" style="width:14px;height:14px;"></span>
-          </button>
+      <div class="ios-native-card">
+        <div>
+          <div class="ios-row-title">Нативное приложение Uni Box</div>
+          <div class="ios-row-desc">Учёба, зачётка, посещаемость, мультирасписание, экспорт и Premium</div>
         </div>
+        <button class="ios-link-btn" id="open-native-settings-btn" type="button">
+          <span>Открыть</span>
+          <span class="sf-icon" data-sf="arrow.up.right.square" style="width:16px;height:16px;"></span>
+        </button>
       </div>
     `;
   }
 
   function bindEvents(container, state, handlers, showToast) {
-    container.querySelector("#cfg-tenant")?.addEventListener("change", async (e) => {
+    container.querySelector("#sel-tenant")?.addEventListener("change", async (e) => {
       const slug = e.target.value;
       if (!slug) return;
       try {
@@ -178,31 +170,29 @@ const SettingsView = (() => {
       }
     });
 
-    container.querySelectorAll(".ios-seg-btn[data-mode]").forEach((btn) => {
+    container.querySelectorAll(".mode-btn[data-mode]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const mode = btn.getAttribute("data-mode");
-        await handlers.onModeDraftChange(mode);
+        await handlers.onModeDraftChange(btn.getAttribute("data-mode"));
       });
     });
 
-    container.querySelector("#cfg-faculty")?.addEventListener("change", async (e) => {
-      const faculty = e.target.value;
+    container.querySelector("#sel-faculty")?.addEventListener("change", async (e) => {
       try {
-        await handlers.onFacultyChange(faculty);
+        await handlers.onFacultyChange(e.target.value);
       } catch (err) {
         showToast(`Ошибка загрузки групп: ${err.message}`);
       }
     });
 
-    container.querySelector("#apply-workmode-btn")?.addEventListener("click", async () => {
-      const btn = container.querySelector("#apply-workmode-btn");
+    container.querySelector("#btn-apply-mode")?.addEventListener("click", async () => {
+      const btn = container.querySelector("#btn-apply-mode");
       const mode = state.draftMode || (state.settings.work_mode === "teacher" ? "teacher" : "student");
 
       try {
         if (btn) btn.disabled = true;
         if (mode === "student") {
-          const facultyName = container.querySelector("#cfg-faculty")?.value || "";
-          const groupName = container.querySelector("#cfg-group")?.value || "";
+          const facultyName = container.querySelector("#sel-faculty")?.value || "";
+          const groupName = container.querySelector("#sel-group")?.value || "";
           if (!facultyName || !groupName) {
             showToast("Выберите факультет и группу");
             return;
@@ -213,7 +203,7 @@ const SettingsView = (() => {
             group_name: groupName,
           });
         } else {
-          const teacherName = container.querySelector("#cfg-teacher")?.value || "";
+          const teacherName = container.querySelector("#sel-teacher")?.value || "";
           if (!teacherName) {
             showToast("Выберите преподавателя");
             return;
@@ -231,9 +221,9 @@ const SettingsView = (() => {
       }
     });
 
-    container.querySelectorAll("input[data-setting]").forEach((input) => {
+    container.querySelectorAll("input[data-toggle]").forEach((input) => {
       input.addEventListener("change", async () => {
-        const key = input.getAttribute("data-setting");
+        const key = input.getAttribute("data-toggle");
         const val = input.checked;
         try {
           await UniBoxAPI.saveSetting(key, val);
@@ -245,7 +235,7 @@ const SettingsView = (() => {
       });
     });
 
-    container.querySelector("#open-native-settings")?.addEventListener("click", () => {
+    container.querySelector("#open-native-settings-btn")?.addEventListener("click", () => {
       UniBoxAPI.openNativeApp();
     });
   }

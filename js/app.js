@@ -12,7 +12,6 @@
     "chevron.left": `<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>`,
     "chevron.right": `<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`,
     "mappin.and.ellipse": `<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`,
-    "person": `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>`,
     "person.fill": `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" style="fill:currentColor;stroke:none;"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" style="fill:currentColor;stroke:none;"/></svg>`,
     "person.2": `<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8"/><circle cx="17" cy="10" r="2.5"/><path d="M17 14.5c2.2 0 4 1.4 4 3.5"/></svg>`,
     "cup.and.saucer": `<svg viewBox="0 0 24 24"><path d="M5 8h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8z"/><path d="M16 9h2.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 20h15"/></svg>`,
@@ -21,9 +20,9 @@
     "moon.zzz": `<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`,
     "slider.horizontal.3": `<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" style="fill:#000;"/><circle cx="15" cy="12" r="2" style="fill:#000;"/><circle cx="10" cy="18" r="2" style="fill:#000;"/></svg>`,
     "arrow.up.right.square": `<svg viewBox="0 0 24 24"><path d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/><path d="M14 4h6v6"/><path d="M10 14L20 4"/></svg>`,
-    "iphone.and.arrow.forward": `<svg viewBox="0 0 24 24"><rect x="4" y="3" width="10" height="18" rx="2.5"/><path d="M14 12h7"/><path d="M18 9l3 3-3 3"/></svg>`,
   };
 
+  const appEl = document.getElementById("app");
   const container = document.getElementById("screen-container");
   const toastEl = document.getElementById("toast");
   let toastTimer = null;
@@ -64,11 +63,12 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.classList.remove("is-visible");
-    }, 1900);
+    }, 1800);
   }
 
-  function syncTabBarUI() {
-    document.querySelectorAll(".ios-tab[data-tab]").forEach((b) => {
+  function syncDockAndBackground() {
+    appEl?.classList.toggle("has-dots", state.activeTab === "schedule");
+    document.querySelectorAll(".ios-dock-btn[data-tab]").forEach((b) => {
       b.classList.toggle("is-active", b.getAttribute("data-tab") === state.activeTab);
     });
   }
@@ -106,13 +106,19 @@
   }
 
   function renderScreen() {
-    syncTabBarUI();
+    syncDockAndBackground();
 
     if (state.activeTab === "schedule") {
       container.innerHTML = ScheduleView.render(state);
       ScheduleView.bindEvents(container, state, async (patch) => {
         const weekChanged = typeof patch.weekOffset === "number" && patch.weekOffset !== state.weekOffset;
         Object.assign(state, patch);
+        if (patch.activeTab === "settings") {
+          renderScreen();
+          await loadCatalogForCurrentMode();
+          renderScreen();
+          return;
+        }
         if (weekChanged) {
           await refreshSchedule(state.weekOffset);
           return;
@@ -175,8 +181,8 @@
     hydrateIcons(container);
   }
 
-  function bindTabBar() {
-    document.querySelectorAll(".ios-tab[data-tab]").forEach((btn) => {
+  function bindDock() {
+    document.querySelectorAll(".ios-dock-btn[data-tab]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const tab = btn.getAttribute("data-tab");
         if (!tab || tab === state.activeTab) return;
@@ -193,7 +199,7 @@
   async function boot() {
     UniBoxAPI.initTelegram();
     hydrateIcons(document);
-    bindTabBar();
+    bindDock();
     renderScreen();
 
     try {

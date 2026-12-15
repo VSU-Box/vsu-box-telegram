@@ -56,74 +56,59 @@ const ScheduleView = (() => {
       const sMon = String(start.getMonth() + 1).padStart(2, "0");
       const eDay = String(end.getDate()).padStart(2, "0");
       const eMon = String(end.getMonth() + 1).padStart(2, "0");
+      const year = end.getFullYear();
       return {
-        main: `${sDay}.${sMon} – ${eDay}.${eMon}`,
-        sub: weekOffset === 0 ? "Текущая неделя" : `Неделя ${weekOffset > 0 ? "+" + weekOffset : weekOffset}`,
-      };
-    }
-    return {
-      main: weekOffset === 0 ? "Эта неделя" : `Неделя ${weekOffset > 0 ? "+" + weekOffset : weekOffset}`,
-      sub: "Расписание",
+        top: `${sDay}.${sMon}–${eDay}.${eMon}`,
+        bottom: `${year}`, }; } return { top: weekOffset === 0 ? "Эта неделя" : `${weekOffset > 0 ? "+" + weekOffset : weekOffset} нед.`,
+      bottom: weekOffset === 0 ? "Текущая" : "Смещение",
     };
-  }
-
-  function renderNotConfigured(state) {
-    const s = state.settings || {};
-    const targetLabel = s.work_mode === "teacher"
-      ? (s.teacher || "Преподаватель не выбран")
-      : ([s.faculty_name, s.group_name].filter(Boolean).join(" • ") || "Группа не выбрана");
-
-    return `
-      <header class="ios-header">
-        <div>
-          <h1 class="ios-title">Расписание</h1>
-          <p class="ios-subtitle">${escapeHtml(state.tenantName || "Uni Box")}</p>
-        </div>
-      </header>
-
-      <div class="ios-empty">
-        <div class="sf-icon" data-sf="slider.horizontal.3" style="width:32px;height:32px;margin:0 auto 10px;color:var(--ios-blue);"></div>
-        <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:6px;">Режим не настроен</div>
-        <div style="font-size:13px;margin-bottom:14px;">
-          Текущий выбор: ${escapeHtml(targetLabel)}. Откройте настройки, чтобы выбрать вуз, факультет, группу или преподавателя.
-        </div>
-        <button class="ios-btn-primary" id="go-schedule-settings" type="button">Настроить расписание</button>
-      </div>
-    `;
   }
 
   function render(state) {
     const { weekOffset, selectedDay, scheduleData, settings } = state;
+    const range = getWeekRangeLabels(weekOffset, scheduleData?.days);
 
     if (state.loadingSchedule) {
       return `
-        <header class="ios-header">
+        <header class="ios-top-bar">
           <div>
-            <h1 class="ios-title">Расписание</h1>
-            <p class="ios-subtitle">${escapeHtml(state.tenantName || "Uni Box")}</p>
+            <h1 class="ios-screen-title">Расписание</h1>
+            <p class="ios-screen-sub">${escapeHtml(state.tenantName || "Uni Box")}</p>
           </div>
         </header>
-        <div class="ios-empty">Загрузка расписания...</div>
+        <div class="ios-empty-card">Загрузка расписания...</div>
       `;
     }
 
     if (scheduleData && scheduleData.configured === false) {
-      return renderNotConfigured(state);
+      return `
+        <header class="ios-top-bar">
+          <div>
+            <h1 class="ios-screen-title">Расписание</h1>
+            <p class="ios-screen-sub">${escapeHtml(state.tenantName || "Uni Box")}</p>
+          </div>
+        </header>
+        <div class="ios-empty-card">
+          <div class="sf-icon" data-sf="slider.horizontal.3" style="width:34px;height:34px;margin:0 auto 10px;color:var(--ios-blue);"></div>
+          <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:6px;">Требуется настройка</div>
+          <div style="font-size:13px;">Выберите вуз, факультет и группу или преподавателя в настройках.</div>
+          <button class="ios-pill-btn" id="open-settings-from-empty" type="button">Открыть настройки</button>
+        </div>
+      `;
     }
 
     const days = scheduleData?.days || [];
     const activeDay = days[selectedDay] || days[0] || { lessons: [], date: "" };
     const lessons = flattenLessons(activeDay);
-    const weekLabels = getWeekRangeLabels(weekOffset, days);
 
     const numVisible = settings.lesson_num_visible !== false;
     const teacherVisible = settings.teacher_visible !== false;
     const coffeeBreakEnabled = settings.coffee_break !== false;
     const changeVisible = settings.change_lesson_visible !== false;
 
-    const currentTarget = settings.work_mode === "teacher"
-      ? settings.teacher
-      : [settings.faculty_name, settings.group_name].filter(Boolean).join(" · ");
+    const subtitleText = settings.work_mode === "teacher"
+      ? (settings.teacher || state.tenantName || "Uni Box")
+      : ([settings.faculty_name, settings.group_name].filter(Boolean).join(" • ") || state.tenantName || "Uni Box");
 
     const daysHtml = DAY_LABELS.map((label, idx) => {
       const dayItem = days[idx];
@@ -133,20 +118,20 @@ const ScheduleView = (() => {
         if (parts.length === 3) shortDate = `${parts[2]}.${parts[1]}`;
       }
       return `
-        <button class="day-pill ${idx === selectedDay ? "is-active" : ""}" data-day="${idx}" type="button">
-          <span class="day-pill-name">${label}</span>
-          <span class="day-pill-date">${shortDate}</span>
+        <button class="day-seg ${idx === selectedDay ? "is-selected" : ""}" data-day="${idx}" type="button">
+          <span class="day-seg-title">${label}</span>
+          <span class="day-seg-date">${shortDate}</span>
         </button>
       `;
     }).join("");
 
-    let cardsHtml = "";
+    let listHtml = "";
     if (lessons.length === 0) {
-      cardsHtml = `
-        <div class="ios-empty">
-          <div class="sf-icon" data-sf="moon.zzz" style="width:32px;height:32px;margin:0 auto 10px;color:var(--ios-blue);"></div>
-          <div style="font-size:17px;font-weight:700;color:#fff;margin-bottom:4px;">Пар нет</div>
-          <div style="font-size:13px;">На выбранный день занятий не запланировано</div>
+      listHtml = `
+        <div class="ios-empty-card">
+          <div class="sf-icon" data-sf="moon.zzz" style="width:36px;height:36px;margin:0 auto 10px;color:var(--ios-blue);"></div>
+          <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:4px;">Здесь пусто</div>
+          <div style="font-size:13px;">Пар на этот день нет. Отдыхайте!</div>
         </div>
       `;
     } else {
@@ -155,49 +140,58 @@ const ScheduleView = (() => {
           const prevParsed = parseMinutes(lessons[idx - 1].time);
           const currParsed = parseMinutes(lesson.time);
           if (prevParsed && currParsed && currParsed.startMin - prevParsed.endMin > 45) {
-            cardsHtml += `<div class="coffee-break">Перерыв на кофе</div>`;
+            listHtml += `
+              <div class="coffee-divider">
+                <span class="coffee-line"></span>
+                <span class="coffee-capsule">
+                  <span class="sf-icon" data-sf="cup.and.saucer" style="width:13px;height:13px;"></span>
+                  <span>Перерыв на кофе</span>
+                </span>
+                <span class="coffee-line"></span>
+              </div>
+            `;
           }
         }
 
         const parsed = parseMinutes(lesson.time);
-        const nowActive = isLessonNow(activeDay.date, parsed);
+        const isNow = isLessonNow(activeDay.date, parsed);
         const subject = lesson.subject || lesson.clean_subject || "Занятие";
-        const typeText = lesson.lesson_type || lesson.type || "";
+        const lessonType = lesson.lesson_type || lesson.type || "";
         const classroom = lesson.classroom || "";
         const teacher = lesson.teacher || "";
         const photoUrl = lesson.teacher_photo || "";
         const hasChanges = Boolean(lesson.has_changes || lesson.change);
 
-        cardsHtml += `
-          <article class="lesson-card ${nowActive ? "is-now" : ""}">
-            <div class="lesson-main">
-              <div class="lesson-time-row">
-                <span class="lesson-start">${parsed ? parsed.startStr : (lesson.time || "")}</span>
-                ${parsed?.endStr ? `<span class="lesson-end">${parsed.endStr}</span>` : ""}
+        listHtml += `
+          <article class="lesson-row-card ${isNow ? "is-current" : ""}">
+            <div class="lesson-left">
+              <div class="lesson-times">
+                <span class="lesson-time-start">${parsed ? parsed.startStr : (lesson.time || "")}</span>
+                ${parsed?.endStr ? `<span class="lesson-time-end">${parsed.endStr}</span>` : ""}
               </div>
-              <h3 class="lesson-subject">${escapeHtml(subject)}</h3>
-              ${classroom ? `
-                <div class="lesson-meta">
-                  <span class="sf-icon" data-sf="mappin.and.ellipse" style="width:14px;height:14px;"></span>
+              <h3 class="lesson-title">${escapeHtml(subject)}</h3>${classroom ? `
+                <div class="lesson-room">
+                  <span class="sf-icon" data-sf="mappin.and.ellipse" style="width:14px;height:14px;color:var(--ios-blue);"></span>
                   <span>${escapeHtml(classroom)}</span>
                 </div>
               ` : ""}
-              <div class="badges-row">
-                ${nowActive ? `<span class="ios-badge">Сейчас</span>` : ""}
-                ${numVisible && lesson.number ? `<span class="ios-badge">${lesson.number} пара</span>` : ""}
-                ${typeText ? `<span class="ios-badge is-purple">${escapeHtml(typeText)}</span>` : ""}
-                ${changeVisible && hasChanges ? `<span class="ios-badge is-orange">Изменено</span>` : ""}
+              <div class="pill-list">
+                ${isNow ? `<span class="pill-tag">Сейчас</span>` : ""}
+                ${numVisible && lesson.number ? `<span class="pill-tag">${lesson.number} пара</span>` : ""}
+                ${lessonType ? `<span class="pill-tag is-purple">${escapeHtml(lessonType)}</span>` : ""}
+                ${changeVisible && hasChanges ? `<span class="pill-tag is-orange">Изменено</span>` : ""}
               </div>
             </div>
+
             ${teacherVisible && teacher ? `
-              <div class="lesson-teacher-col">
-                <div class="lesson-avatar">
+              <div class="lesson-right">
+                <div class="teacher-circle">
                   ${photoUrl
                     ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(teacher)}" />`
-                    : `<span class="sf-icon" data-sf="person"></span>`
+                    : `<span class="sf-icon" data-sf="person.fill" style="width:22px;height:22px;"></span>`
                   }
                 </div>
-                <span class="lesson-teacher-name">${escapeHtml(teacher)}</span>
+                <span class="teacher-label">${escapeHtml(teacher)}</span>
               </div>
             ` : ""}
           </article>
@@ -206,36 +200,34 @@ const ScheduleView = (() => {
     }
 
     return `
-      <header class="ios-header">
+      <header class="ios-top-bar">
         <div>
-          <h1 class="ios-title">Расписание</h1>
-          <p class="ios-subtitle">${escapeHtml(currentTarget || state.tenantName || "Uni Box")}</p>
+          <h1 class="ios-screen-title">Расписание</h1>
+          <p class="ios-screen-sub">${escapeHtml(subtitleText)}</p>
         </div>
-        <div class="week-switcher">
-          <button class="week-btn" id="prev-week" type="button" aria-label="Предыдущая неделя">
-            <span class="sf-icon" data-sf="chevron.left" style="width:15px;height:15px;color:var(--ios-blue);"></span>
+        <div class="week-controls">
+          <button class="chevron-square-btn" id="week-prev" type="button" aria-label="Предыдущая неделя">
+            <span class="sf-icon" data-sf="chevron.left" style="width:14px;height:14px;"></span>
           </button>
-          <div class="week-dates" id="reset-week" title="Вернуться на текущую неделю">
-            <span class="week-dates-main">${weekLabels.main}</span>
-            <span class="week-dates-sub">${weekLabels.sub}</span>
+          <div class="week-range-box" id="week-reset" title="Вернуться на текущую неделю">
+            <span class="week-range-top">${range.top}</span>
+            <span class="week-range-bottom">${range.bottom}</span>
           </div>
-          <button class="week-btn" id="next-week" type="button" aria-label="Следующая неделя">
-            <span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;color:var(--ios-blue);"></span>
+          <button class="chevron-square-btn" id="week-next" type="button" aria-label="Следующая неделя">
+            <span class="sf-icon" data-sf="chevron.right" style="width:14px;height:14px;"></span>
           </button>
         </div>
       </header>
 
-      <div class="days-strip">${daysHtml}</div>
-      <div class="lessons-list">${cardsHtml}</div>
+      <div class="day-selector">${daysHtml}</div>
+      <div class="schedule-stack">${listHtml}</div>
 
-      <div class="ios-native-banner">
+      <div class="ios-native-card">
         <div>
-          <div style="font-size:14px;font-weight:600;">Учёба, мультирасписание и заметки</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
-            Доступны в нативном приложении Uni Box
-          </div>
+          <div class="ios-row-title">Учёба, мультирасписание и заметки</div>
+          <div class="ios-row-desc">Полный функционал доступен в приложении Uni Box для iOS и Mac</div>
         </div>
-        <button class="ios-native-link" id="open-native-schedule" type="button" style="background:none;border:0;cursor:pointer;font-family:inherit;">
+        <button class="ios-link-btn" id="open-native-btn" type="button">
           <span>Открыть</span>
           <span class="sf-icon" data-sf="arrow.up.right.square" style="width:16px;height:16px;"></span>
         </button>
@@ -244,25 +236,24 @@ const ScheduleView = (() => {
   }
 
   function bindEvents(container, state, onChange) {
-    container.querySelector("#go-schedule-settings")?.addEventListener("click", () => {
+    container.querySelector("#open-settings-from-empty")?.addEventListener("click", () => {
       onChange({ activeTab: "settings" });
     });
-    container.querySelector("#prev-week")?.addEventListener("click", () => {
+    container.querySelector("#week-prev")?.addEventListener("click", () => {
       onChange({ weekOffset: state.weekOffset - 1 });
     });
-    container.querySelector("#next-week")?.addEventListener("click", () => {
+    container.querySelector("#week-next")?.addEventListener("click", () => {
       onChange({ weekOffset: state.weekOffset + 1 });
     });
-    container.querySelector("#reset-week")?.addEventListener("click", () => {
+    container.querySelector("#week-reset")?.addEventListener("click", () => {
       if (state.weekOffset !== 0) onChange({ weekOffset: 0 });
     });
-    container.querySelectorAll(".day-pill").forEach((btn) => {
+    container.querySelectorAll(".day-seg").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.getAttribute("data-day"));
-        onChange({ selectedDay: idx });
+        onChange({ selectedDay: Number(btn.getAttribute("data-day")) });
       });
     });
-    container.querySelector("#open-native-schedule")?.addEventListener("click", () => {
+    container.querySelector("#open-native-btn")?.addEventListener("click", () => {
       UniBoxAPI.openNativeApp();
     });
   }

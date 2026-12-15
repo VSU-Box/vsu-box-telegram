@@ -4,59 +4,62 @@ const ProfileView = (() => {
     const fullName = [user.firstname, user.lastname].filter(Boolean).join(" ") || "Пользователь";
 
     return `
-      <header class="ios-header">
+      <header class="ios-top-bar">
         <div>
-          <h1 class="ios-title">Профиль</h1>
-          <p class="ios-subtitle">${escapeHtml(state.tenantName || "Uni Box")}</p>
+          <h1 class="ios-screen-title">Профиль</h1>
+          <p class="ios-screen-sub">${escapeHtml(state.tenantName || "Uni Box")}</p>
         </div>
       </header>
 
-      <div class="ios-group">
-        <div class="ios-row">
-          <div class="ios-row-left">
-            <div class="ios-row-icon">
-              <span class="sf-icon" data-sf="person.fill" style="width:16px;height:16px;"></span>
+      <div class="ios-card">
+        <div class="ios-list-row">
+          <div class="ios-row-main">
+            <div class="teacher-circle" style="width:52px;height:52px;">
+              ${user.avatarUrl
+                ? `<img src="${escapeAttr(user.avatarUrl)}" alt="${escapeAttr(fullName)}" />`
+                : `<span class="sf-icon" data-sf="person.fill" style="width:20px;height:20px;"></span>`
+              }
             </div>
             <div>
               <div class="ios-row-title">${escapeHtml(fullName)}</div>
-              <div class="ios-row-sub">@${escapeHtml(user.username || "username")}</div>
+              <div class="ios-row-desc">@${escapeHtml(user.username || "username")}</div>
             </div>
           </div>
-          <span class="ios-badge">Telegram</span>
+          <span class="pill-tag">Telegram</span>
         </div>
       </div>
 
-      <div class="ios-section-title">Данные аккаунта</div>
-      <form class="ios-group" id="profile-form">
-        <div class="ios-field">
-          <label for="pf-firstname">Имя</label>
-          <input id="pf-firstname" class="ios-input" type="text" value="${escapeAttr(user.firstname || "")}" placeholder="Имя" />
+      <div class="ios-section-header">Личные данные</div>
+      <div class="ios-card">
+        <div class="ios-input-box">
+          <label for="inp-firstname">Имя</label>
+          <input id="inp-firstname" class="ios-control" type="text" value="${escapeAttr(user.firstname || "")}" placeholder="Имя" />
         </div>
-        <div class="ios-field">
-          <label for="pf-lastname">Фамилия</label>
-          <input id="pf-lastname" class="ios-input" type="text" value="${escapeAttr(user.lastname || "")}" placeholder="Фамилия" />
+        <div class="ios-input-box">
+          <label for="inp-lastname">Фамилия</label>
+          <input id="inp-lastname" class="ios-control" type="text" value="${escapeAttr(user.lastname || "")}" placeholder="Фамилия" />
         </div>
-        <div class="ios-field">
-          <label for="pf-username">Имя пользователя</label>
-          <input id="pf-username" class="ios-input" type="text" value="${escapeAttr(user.username || "")}" placeholder="username" />
+        <div class="ios-input-box">
+          <label for="inp-username">Имя пользователя</label>
+          <input id="inp-username" class="ios-control" type="text" value="${escapeAttr(user.username || "")}" placeholder="username" />
         </div>
-        <div class="ios-field">
-          <label for="pf-bio">О себе</label>
-          <textarea id="pf-bio" class="ios-textarea" placeholder="Коротко о себе">${escapeAttr(user.bio || "")}</textarea>
+        <div class="ios-input-box">
+          <label for="inp-bio">О себе</label>
+          <textarea id="inp-bio" class="ios-control" placeholder="Коротко о себе">${escapeAttr(user.bio || "")}</textarea>
         </div>
-      </form>
+      </div>
 
-      <button class="ios-btn-primary" id="save-profile-btn" type="button">Сохранить профиль</button>
+      <button class="ios-pill-btn" id="btn-save-profile" type="button">Сохранить</button>
     `;
   }
 
   function bindEvents(container, state, onSaved, showToast) {
-    container.querySelector("#save-profile-btn")?.addEventListener("click", async () => {
-      const btn = container.querySelector("#save-profile-btn");
-      const firstname = container.querySelector("#pf-firstname")?.value.trim() || "";
-      const lastname = container.querySelector("#pf-lastname")?.value.trim() || "";
-      const username = container.querySelector("#pf-username")?.value.trim() || "";
-      const bio = container.querySelector("#pf-bio")?.value.trim() || "";
+    container.querySelector("#btn-save-profile")?.addEventListener("click", async () => {
+      const btn = container.querySelector("#btn-save-profile");
+      const firstname = container.querySelector("#inp-firstname")?.value.trim() || "";
+      const lastname = container.querySelector("#inp-lastname")?.value.trim() || "";
+      const username = container.querySelector("#inp-username")?.value.trim() || "";
+      const bio = container.querySelector("#inp-bio")?.value.trim() || "";
 
       try {
         if (btn) btn.disabled = true;

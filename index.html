@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Uni Box</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="styles/ios.css" />
@@ -11,19 +11,21 @@
   <div id="app" class="ios-app">
     <main id="screen-container" class="ios-main"></main>
 
-    <nav class="ios-tabbar" aria-label="Навигация">
-      <button class="ios-tab is-active" data-tab="schedule" type="button">
-        <span class="sf-icon" data-sf="calendar.day.timeline.right"></span>
-        <span class="ios-tab-label">Расписание</span>
-      </button>
-      <button class="ios-tab" data-tab="profile" type="button">
-        <span class="sf-icon" data-sf="person.crop.circle"></span>
-        <span class="ios-tab-label">Профиль</span>
-      </button>
-      <button class="ios-tab" data-tab="settings" type="button">
-        <span class="sf-icon" data-sf="gearshape"></span>
-        <span class="ios-tab-label">Настройки</span>
-      </button>
+    <nav class="ios-dock-wrap" aria-label="Навигация">
+      <div class="ios-dock">
+        <button class="ios-dock-btn is-active" data-tab="schedule" type="button">
+          <span class="sf-icon" data-sf="calendar.day.timeline.right"></span>
+          <span class="ios-dock-label">Расписание</span>
+        </button>
+        <button class="ios-dock-btn" data-tab="profile" type="button">
+          <span class="sf-icon" data-sf="person.crop.circle"></span>
+          <span class="ios-dock-label">Профиль</span>
+        </button>
+        <button class="ios-dock-btn" data-tab="settings" type="button">
+          <span class="sf-icon" data-sf="gearshape"></span>
+          <span class="ios-dock-label">Настройки</span>
+        </button>
+      </div>
     </nav>
   </div>
 
