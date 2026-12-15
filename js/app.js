@@ -14,12 +14,16 @@
     "mappin.and.ellipse": `<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`,
     "person.fill": `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" style="fill:currentColor;stroke:none;"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" style="fill:currentColor;stroke:none;"/></svg>`,
     "person.2": `<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8"/><circle cx="17" cy="10" r="2.5"/><path d="M17 14.5c2.2 0 4 1.4 4 3.5"/></svg>`,
+    "person.crop.square": `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="10" r="2.8"/><path d="M7.5 18.5c1.1-1.9 2.7-2.8 4.5-2.8s3.4.9 4.5 2.8"/></svg>`,
     "cup.and.saucer": `<svg viewBox="0 0 24 24"><path d="M5 8h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8z"/><path d="M16 9h2.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 20h15"/></svg>`,
     "clock.arrow.circlepath": `<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
     "number": `<svg viewBox="0 0 24 24"><path d="M10 4L7 20M17 4l-3 20M4 9h16M3 15h16"/></svg>`,
     "moon.zzz": `<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`,
     "slider.horizontal.3": `<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" style="fill:#000;"/><circle cx="15" cy="12" r="2" style="fill:#000;"/><circle cx="10" cy="18" r="2" style="fill:#000;"/></svg>`,
     "arrow.up.right.square": `<svg viewBox="0 0 24 24"><path d="M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/><path d="M14 4h6v6"/><path d="M10 14L20 4"/></svg>`,
+    "pencil": `<svg viewBox="0 0 24 24"><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+    "at": `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/></svg>`,
+    "building.columns": `<svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>`,
   };
 
   const appEl = document.getElementById("app");
@@ -44,6 +48,8 @@
     groups: [],
     teachers: [],
     draftMode: "student",
+    editingProfile: false,
+    workModeEditorOpen: true,
   };
 
   function hydrateIcons(root = document) {
@@ -127,13 +133,34 @@
       });
     } else if (state.activeTab === "profile") {
       container.innerHTML = ProfileView.render(state);
-      ProfileView.bindEvents(container, state, (updatedUser) => {
-        state.user = { ...state.user, ...updatedUser };
-        renderScreen();
+      ProfileView.bindEvents(container, state, {
+        onToggleEdit: () => {
+          state.editingProfile = !state.editingProfile;
+          renderScreen();
+        },
+        onSaved: (updatedUser) => {
+          state.user = { ...state.user, ...updatedUser };
+          state.editingProfile = false;
+          renderScreen();
+        },
+        onGoSettings: async () => {
+          state.activeTab = "settings";
+          renderScreen();
+          await loadCatalogForCurrentMode();
+          renderScreen();
+        },
       }, showToast);
     } else if (state.activeTab === "settings") {
       container.innerHTML = SettingsView.render(state);
       SettingsView.bindEvents(container, state, {
+        onToggleEditor: async () => {
+          state.workModeEditorOpen = !state.workModeEditorOpen;
+          renderScreen();
+          if (state.workModeEditorOpen) {
+            await loadCatalogForCurrentMode();
+            renderScreen();
+          }
+        },
         onTenantChange: async (slug) => {
           await UniBoxAPI.updateTenant(slug);
           const boot = await UniBoxAPI.fetchBootstrap();
@@ -169,6 +196,7 @@
             group_name: primaryPayload.group_name || "",
             teacher: primaryPayload.teacher || "",
           };
+          state.workModeEditorOpen = false;
           state.weekOffset = 0;
           await refreshSchedule(0);
         },
@@ -210,6 +238,7 @@
       state.tenantName = bootData.tenant?.name || "Uni Box";
       state.settings = { ...UniBoxAPI.defaultSettings, ...bootData.storage };
       state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
+      state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
     } catch (_) {
       const fallback = UniBoxAPI.getFallbackState();
       state.user = fallback.user;

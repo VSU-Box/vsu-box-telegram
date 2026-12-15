@@ -3,25 +3,21 @@ const SettingsView = (() => {
     {
       key: "lesson_num_visible",
       title: "Номер пары",
-      desc: "Показывать порядковый номер занятия",
       icon: "number",
     },
     {
       key: "teacher_visible",
-      title: "Преподаватель",
-      desc: "Отображать ФИО и фото преподавателя",
+      title: "Преподаватели",
       icon: "person.2",
     },
     {
       key: "coffee_break",
       title: "Перерыв на кофе",
-      desc: "Показывать разделитель при окне больше 45 минут",
       icon: "cup.and.saucer",
     },
     {
       key: "change_lesson_visible",
-      title: "Изменения в расписании",
-      desc: "Отмечать изменённые пары",
+      title: "Изменения пар",
       icon: "clock.arrow.circlepath",
     },
   ];
@@ -41,6 +37,11 @@ const SettingsView = (() => {
     const tenants = state.tenants || [];
     const currentSlug = state.tenant?.slug || state.tenant?.id || state.user?.tenantId || "vsu";
     const mode = state.draftMode || (s.work_mode === "teacher" ? "teacher" : "student");
+    const editorOpen = state.workModeEditorOpen !== false;
+
+    const summaryText = s.work_mode === "teacher"
+      ? (s.teacher ? `Преподаватель: ${s.teacher}` : "Не выбран")
+      : (s.group_name ? `Группа: ${s.group_name}` : "Не выбрана");
 
     const tenantOptions = tenants.map((t) => {
       const slug = t.slug || t.id;
@@ -71,15 +72,10 @@ const SettingsView = (() => {
     const togglesHtml = TOGGLES.map((item) => {
       const checked = s[item.key] !== false;
       return `
-        <div class="ios-list-row">
-          <div class="ios-row-main">
-            <div class="ios-icon-badge">
-              <span class="sf-icon" data-sf="${item.icon}"></span>
-            </div>
-            <div>
-              <div class="ios-row-title">${item.title}</div>
-              <div class="ios-row-desc">${item.desc}</div>
-            </div>
+        <div class="capsule-row">
+          <div class="capsule-row-left">
+            <span class="capsule-row-icon"><span class="sf-icon" data-sf="${item.icon}"></span></span>
+            <span class="capsule-row-title">${item.title}</span>
           </div>
           <label class="ios-toggle">
             <input type="checkbox" data-toggle="${item.key}" ${checked ? "checked" : ""} />
@@ -93,72 +89,93 @@ const SettingsView = (() => {
       <header class="ios-top-bar">
         <div>
           <h1 class="ios-screen-title">Настройки</h1>
-          <p class="ios-screen-sub">Университет, группа и отображение</p>
+          <p class="ios-screen-sub">${escapeHtml(state.tenantName || "Uni Box")}</p>
         </div>
       </header>
 
-      <div class="ios-section-header">Университет и режим расписания</div>
-      <div class="ios-card">
-        <div class="ios-input-box">
-          <label for="sel-tenant">Университет</label>
-          <select id="sel-tenant" class="ios-control">
-            ${tenantOptions || `<option value="${escapeAttr(currentSlug)}">${escapeHtml(state.tenantName || currentSlug)}</option>`}
-          </select>
-        </div>
+      <div class="capsule-stack">
+        <button class="capsule-row capsule-row--button" id="toggle-workmode-editor" type="button">
+          <div class="capsule-row-left">
+            <span class="capsule-row-icon"><span class="sf-icon" data-sf="person.crop.square"></span></span>
+            <div>
+              <div class="capsule-row-title">Режим работы</div>
+              <div class="capsule-row-sub">${escapeHtml(summaryText)}</div>
+            </div>
+          </div>
+          <span class="capsule-chevron"><span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;"></span></span>
+        </button>
 
-        <div class="ios-input-box">
-          <label>Режим работы</label>
-          <div class="mode-switch">
-            <button type="button" class="mode-btn ${mode === "student" ? "is-active" : ""}" data-mode="student">Студент</button>
-            <button type="button" class="mode-btn ${mode === "teacher" ? "is-active" : ""}" data-mode="teacher">Преподаватель</button>
-          </div>
-        </div>
+        ${editorOpen ? `
+          <div class="capsule-form-card">
+            <div class="capsule-field">
+              <label for="sel-tenant">Университет</label>
+              <select id="sel-tenant" class="ios-control">
+                ${tenantOptions || `<option value="${escapeAttr(currentSlug)}">${escapeHtml(state.tenantName || currentSlug)}</option>`}
+              </select>
+            </div>
 
-        ${mode === "student" ? `
-          <div class="ios-input-box">
-            <label for="sel-faculty">Факультет</label>
-            <select id="sel-faculty" class="ios-control">
-              <option value="">Выберите факультет</option>
-              ${facultyOptions}
-            </select>
+            <div class="capsule-field">
+              <label>Режим</label>
+              <div class="mode-switch">
+                <button type="button" class="mode-btn ${mode === "student" ? "is-active" : ""}" data-mode="student">Студент</button>
+                <button type="button" class="mode-btn ${mode === "teacher" ? "is-active" : ""}" data-mode="teacher">Преподаватель</button>
+              </div>
+            </div>
+
+            ${mode === "student" ? `
+              <div class="capsule-field">
+                <label for="sel-faculty">Факультет</label>
+                <select id="sel-faculty" class="ios-control">
+                  <option value="">Выберите факультет</option>
+                  ${facultyOptions}
+                </select>
+              </div>
+              <div class="capsule-field">
+                <label for="sel-group">Группа</label>
+                <select id="sel-group" class="ios-control" ${(state.groups || []).length === 0 ? "disabled" : ""}>
+                  <option value="">Выберите группу</option>
+                  ${groupOptions}
+                </select>
+              </div>
+            ` : `
+              <div class="capsule-field">
+                <label for="sel-teacher">Преподаватель</label>
+                <select id="sel-teacher" class="ios-control">
+                  <option value="">Выберите преподавателя</option>
+                  ${teacherOptions}
+                </select>
+              </div>
+            `}
+
+            <button class="ios-pill-btn" id="btn-apply-mode" type="button" style="margin-top:2px;">Применить</button>
           </div>
-          <div class="ios-input-box">
-            <label for="sel-group">Группа</label>
-            <select id="sel-group" class="ios-control" ${(state.groups || []).length === 0 ? "disabled" : ""}>
-              <option value="">Выберите группу</option>
-              ${groupOptions}
-            </select>
-          </div>
-        ` : `
-          <div class="ios-input-box">
-            <label for="sel-teacher">Преподаватель</label>
-            <select id="sel-teacher" class="ios-control">
-              <option value="">Выберите преподавателя</option>
-              ${teacherOptions}
-            </select>
-          </div>
-        `}
+        ` : ""}
       </div>
 
-      <button class="ios-pill-btn" id="btn-apply-mode" type="button">Применить режим расписания</button>
+      <div class="ios-section-label">Расписание</div>
+      <div class="capsule-stack">${togglesHtml}</div>
 
-      <div class="ios-section-header">Отображение пар</div>
-      <div class="ios-card">${togglesHtml}</div>
-
-      <div class="ios-native-card">
-        <div>
-          <div class="ios-row-title">Нативное приложение Uni Box</div>
-          <div class="ios-row-desc">Учёба, зачётка, посещаемость, мультирасписание, экспорт и Premium</div>
-        </div>
-        <button class="ios-link-btn" id="open-native-settings-btn" type="button">
-          <span>Открыть</span>
-          <span class="sf-icon" data-sf="arrow.up.right.square" style="width:16px;height:16px;"></span>
+      <div class="ios-section-label">Нативное приложение</div>
+      <div class="capsule-stack">
+        <button class="capsule-row capsule-row--button" id="open-native-settings-btn" type="button">
+          <div class="capsule-row-left">
+            <span class="capsule-row-icon"><span class="sf-icon" data-sf="arrow.up.right.square"></span></span>
+            <div>
+              <div class="capsule-row-title">Открыть Uni Box</div>
+              <div class="capsule-row-sub">Учёба, мультирасписание, зачётка и Premium</div>
+            </div>
+          </div>
+          <span class="capsule-chevron"><span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;"></span></span>
         </button>
       </div>
     `;
   }
 
   function bindEvents(container, state, handlers, showToast) {
+    container.querySelector("#toggle-workmode-editor")?.addEventListener("click", () => {
+      handlers.onToggleEditor();
+    });
+
     container.querySelector("#sel-tenant")?.addEventListener("change", async (e) => {
       const slug = e.target.value;
       if (!slug) return;
