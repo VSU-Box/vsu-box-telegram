@@ -7,10 +7,10 @@ const UniBoxAPI = (() => {
   let refreshToken = localStorage.getItem("unibox_tma_refresh_token") || "";
 
   const defaultSettings = {
-    lesson_num_visible: true,
-    teacher_visible: true,
-    coffee_break: true,
-    change_lesson_visible: true,
+    settings__lesson_num_visible: true,
+    settings__teacher_visible: true,
+    settings__coffee_break: true,
+    settings__change_lesson_visible: true,
     work_mode: "",
     faculty_name: "",
     group_name: "",
@@ -106,7 +106,9 @@ const UniBoxAPI = (() => {
 
   async function authenticateTelegram() {
     const initData = tg?.initData || "";
-    if (!initData) return false;
+    if (!initData) {
+      throw new Error("Отсутствуют данные авторизации Telegram (initData)");
+    }
 
     const tgUser = tg?.initDataUnsafe?.user || {};
     const data = await request("/api/auth/telegram", {
@@ -121,11 +123,12 @@ const UniBoxAPI = (() => {
       }),
     }, false);
 
-    if (data.access_token) {
-      saveTokens(data.access_token, data.refresh_token);
-      return true;
+    if (!data.access_token) {
+      throw new Error("Сервер не вернул токен доступа");
     }
-    return false;
+
+    saveTokens(data.access_token, data.refresh_token);
+    return true;
   }
 
   function parseBool(val, fallback = true) {
@@ -141,10 +144,10 @@ const UniBoxAPI = (() => {
 
   function extractStorageSettings(storage = {}) {
     return {
-      lesson_num_visible: parseBool(storage.settings__lesson_num_visible ?? storage.lesson_num_visible, true),
-      teacher_visible: parseBool(storage.settings__teacher_visible ?? storage.teacher_visible, true),
-      coffee_break: parseBool(storage.settings__coffee_break ?? storage.coffee_break, true),
-      change_lesson_visible: parseBool(storage.settings__change_lesson_visible ?? storage.change_lesson_visible, true),
+      settings__lesson_num_visible: parseBool(storage.settings__lesson_num_visible ?? storage.lesson_num_visible, true),
+      settings__teacher_visible: parseBool(storage.settings__teacher_visible ?? storage.teacher_visible, true),
+      settings__coffee_break: parseBool(storage.settings__coffee_break ?? storage.coffee_break, true),
+      settings__change_lesson_visible: parseBool(storage.settings__change_lesson_visible ?? storage.change_lesson_visible, true),
       work_mode: storage.work_mode || "",
       faculty_name: storage.faculty_name || "",
       group_name: storage.group_name ? String(storage.group_name) : "",
@@ -152,32 +155,9 @@ const UniBoxAPI = (() => {
     };
   }
 
-  function getFallbackState() {
-    const tgUser = tg?.initDataUnsafe?.user || {};
-    return {
-      user: {
-        firstname: tgUser.first_name || "",
-        lastname: tgUser.last_name || "",
-        username: tgUser.username || "",
-        bio: "",
-        avatarUrl: tgUser.photo_url || "",
-        tenantId: "vsu",
-      },
-      tenant: {
-        id: "vsu",
-        slug: "vsu",
-        name: "Витебский государственный университет им. П.М. Машерова",
-      },
-      tenants: [],
-      storage: { ...defaultSettings },
-    };
-  }
-
   async function fetchBootstrap() {
-    if (!accessToken && tg?.initData) {
-      try {
-        await authenticateTelegram();
-      } catch (_) {}
+    if (!accessToken) {
+      await authenticateTelegram();
     }
 
     try {
@@ -189,17 +169,7 @@ const UniBoxAPI = (() => {
         storage: extractStorageSettings(data.storage || {}),
       };
     } catch (err) {
-      if (tg?.initData) {
-        clearTokens();
-        await authenticateTelegram();
-        const data = await request("/api/users/me/bootstrap");
-        return {
-          user: data.user || {},
-          tenant: data.tenant || null,
-          tenants: Array.isArray(data.tenants) ? data.tenants : [],
-          storage: extractStorageSettings(data.storage || {}),
-        };
-      }
+      clearTokens();
       throw err;
     }
   }
@@ -278,7 +248,6 @@ const UniBoxAPI = (() => {
     saveProfile,
     saveSetting,
     openNativeApp,
-    getFallbackState,
     defaultSettings,
   };
 })();

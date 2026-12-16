@@ -98,14 +98,20 @@ const ProfileView = (() => {
 
     container.querySelector("#btn-save-profile")?.addEventListener("click", async () => {
       const btn = container.querySelector("#btn-save-profile");
+      const originalUsername = String(state.user?.username || "").trim();
       const firstname = container.querySelector("#inp-firstname")?.value.trim() || "";
       const lastname = container.querySelector("#inp-lastname")?.value.trim() || "";
-      const username = container.querySelector("#inp-username")?.value.trim() || "";
+      const nextUsername = container.querySelector("#inp-username")?.value.trim() || "";
       const bio = container.querySelector("#inp-bio")?.value.trim() || "";
+
+      const payload = { firstname, lastname, bio };
+      if (nextUsername && nextUsername !== originalUsername) {
+        payload.username = nextUsername;
+      }
 
       try {
         if (btn) btn.disabled = true;
-        const updated = await UniBoxAPI.saveProfile({ firstname, lastname, username, bio });
+        const updated = await UniBoxAPI.saveProfile(payload);
         handlers.onSaved(updated);
         showToast("Профиль сохранён");
       } catch (err) {

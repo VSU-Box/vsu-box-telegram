@@ -44,6 +44,7 @@
     settings: { ...UniBoxAPI.defaultSettings },
     scheduleData: null,
     loadingSchedule: true,
+    authError: "",
     faculties: [],
     groups: [],
     teachers: [],
@@ -80,6 +81,7 @@
   }
 
   async function loadCatalogForCurrentMode() {
+    if (state.authError) return;
     const mode = state.draftMode || (state.settings.work_mode === "teacher" ? "teacher" : "student");
     try {
       if (mode === "teacher") {
@@ -90,29 +92,64 @@
         if (state.faculties.length === 0) {
           state.faculties = await UniBoxAPI.fetchFaculties();
         }
-        const fac = state.settings.faculty_name || (state.faculties[0]?.name ?? "");
+        const fac = state.settings.faculty_name || "";
         if (fac) {
           state.groups = await UniBoxAPI.fetchGroups(fac);
+        } else {
+          state.groups = [];
         }
       }
     } catch (_) {}
   }
 
   async function refreshSchedule(offset = state.weekOffset) {
+    if (state.authError) {
+      state.loadingSchedule = false;
+      state.scheduleData = null;
+      if (state.activeTab === "schedule") renderScreen();
+      return;
+    }
+
     state.loadingSchedule = true;
     if (state.activeTab === "schedule") renderScreen();
     try {
       state.scheduleData = await UniBoxAPI.fetchSchedule(offset);
-    } catch (_) {
-      state.scheduleData = { configured: false, days: [] };
+    } catch (err) {
+      showToast(`Ошибка загрузки расписания: ${err.message}`);
+      state.scheduleData = null;
     } finally {
       state.loadingSchedule = false;
       if (state.activeTab === "schedule") renderScreen();
     }
   }
 
+  function renderAuthErrorScreen() {
+    container.innerHTML = `
+      <header class="ios-top-bar">
+        <div>
+          <h1 class="ios-screen-title">Uni Box</h1>
+          <p class="ios-screen-sub">Авторизация Telegram</p>
+        </div>
+      </header>
+      <div class="ios-empty-card">
+        <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:6px;">Не удалось войти через Telegram</div>
+        <div style="font-size:13px;">${escapeHtml(state.authError || "Проверьте запуск внутри Telegram Mini App")}</div>
+        <button class="ios-pill-btn" id="btn-open-native-auth" type="button">Открыть приложение Uni Box</button>
+      </div>
+    `;
+    container.querySelector("#btn-open-native-auth")?.addEventListener("click", () => {
+      UniBoxAPI.openNativeApp();
+    });
+  }
+
   function renderScreen() {
     syncDockAndBackground();
+
+    if (state.authError && !state.loadingSchedule) {
+      renderAuthErrorScreen();
+      hydrateIcons(container);
+      return;
+    }
 
     if (state.activeTab === "schedule") {
       container.innerHTML = ScheduleView.render(state);
@@ -169,6 +206,8 @@
           state.tenants = boot.tenants.length ? boot.tenants : state.tenants;
           state.tenantName = boot.tenant?.name || slug;
           state.settings = { ...UniBoxAPI.defaultSettings, ...boot.storage };
+          state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
+          state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
           state.faculties = [];
           state.groups = [];
           state.teachers = [];
@@ -192,8 +231,8 @@
           state.settings = {
             ...state.settings,
             work_mode: primaryPayload.mode,
-            faculty_name: primaryPayload.faculty_name || "",
-            group_name: primaryPayload.group_name || "",
+            faculty_name: primaryPayload.faculty || "",
+            group_name: primaryPayload.group || "",
             teacher: primaryPayload.teacher || "",
           };
           state.workModeEditorOpen = false;
@@ -224,6 +263,13 @@
     });
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
   async function boot() {
     UniBoxAPI.initTelegram();
     hydrateIcons(document);
@@ -232,6 +278,7 @@
 
     try {
       const bootData = await UniBoxAPI.fetchBootstrap();
+      state.authError = "";
       state.user = bootData.user;
       state.tenant = bootData.tenant;
       state.tenants = bootData.tenants;
@@ -239,12 +286,11 @@
       state.settings = { ...UniBoxAPI.defaultSettings, ...bootData.storage };
       state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
       state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
-    } catch (_) {
-      const fallback = UniBoxAPI.getFallbackState();
-      state.user = fallback.user;
-      state.tenant = fallback.tenant;
-      state.tenantName = fallback.tenant.name;
-      state.settings = fallback.storage;
+    } catch (err) {
+      state.authError = err?.message || "Ошибка авторизации";
+      state.loadingSchedule = false;
+      renderScreen();
+      return;
     }
 
     await refreshSchedule(0);

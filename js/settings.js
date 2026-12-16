@@ -1,22 +1,22 @@
 const SettingsView = (() => {
   const TOGGLES = [
     {
-      key: "lesson_num_visible",
+      key: "settings__lesson_num_visible",
       title: "Номер пары",
       icon: "number",
     },
     {
-      key: "teacher_visible",
+      key: "settings__teacher_visible",
       title: "Преподаватели",
       icon: "person.2",
     },
     {
-      key: "coffee_break",
+      key: "settings__coffee_break",
       title: "Перерыв на кофе",
       icon: "cup.and.saucer",
     },
     {
-      key: "change_lesson_visible",
+      key: "settings__change_lesson_visible",
       title: "Изменения пар",
       icon: "clock.arrow.circlepath",
     },
@@ -38,6 +38,7 @@ const SettingsView = (() => {
     const currentSlug = state.tenant?.slug || state.tenant?.id || state.user?.tenantId || "vsu";
     const mode = state.draftMode || (s.work_mode === "teacher" ? "teacher" : "student");
     const editorOpen = state.workModeEditorOpen !== false;
+    const selectedFaculty = s.faculty_name || "";
 
     const summaryText = s.work_mode === "teacher"
       ? (s.teacher ? `Преподаватель: ${s.teacher}` : "Не выбран")
@@ -51,16 +52,16 @@ const SettingsView = (() => {
 
     const facultyOptions = (state.faculties || []).map((f) => {
       const name = typeof f === "string" ? f : (f.name || "");
-      const selected = name === s.faculty_name ? "selected" : "";
+      const selected = name === selectedFaculty ? "selected" : "";
       return `<option value="${escapeAttr(name)}" ${selected}>${escapeHtml(name)}</option>`;
     }).join("");
 
-    const groupOptions = (state.groups || []).map((g) => {
+    const groupOptions = selectedFaculty ? (state.groups || []).map((g) => {
       const name = normalizeGroupName(g);
       if (!name) return "";
       const selected = name === String(s.group_name || "") ? "selected" : "";
       return `<option value="${escapeAttr(name)}" ${selected}>${escapeHtml(name)}</option>`;
-    }).join("");
+    }).join("") : "";
 
     const teacherOptions = (state.teachers || []).map((t) => {
       const name = normalizeTeacherName(t);
@@ -132,7 +133,7 @@ const SettingsView = (() => {
               </div>
               <div class="capsule-field">
                 <label for="sel-group">Группа</label>
-                <select id="sel-group" class="ios-control" ${(state.groups || []).length === 0 ? "disabled" : ""}>
+                <select id="sel-group" class="ios-control" ${(!selectedFaculty || (state.groups || []).length === 0) ? "disabled" : ""}>
                   <option value="">Выберите группу</option>
                   ${groupOptions}
                 </select>
@@ -216,8 +217,8 @@ const SettingsView = (() => {
           }
           await handlers.onApplyWorkMode({
             mode: "student",
-            faculty_name: facultyName,
-            group_name: groupName,
+            faculty: facultyName,
+            group: groupName,
           });
         } else {
           const teacherName = container.querySelector("#sel-teacher")?.value || "";

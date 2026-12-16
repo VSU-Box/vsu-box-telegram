@@ -1,5 +1,6 @@
 const ScheduleView = (() => {
   const DAY_LABELS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"];
+  const TIME_ZONE = "Europe/Minsk";
 
   function parseMinutes(timeStr) {
     if (!timeStr || !timeStr.includes("-")) return null;
@@ -15,13 +16,39 @@ const ScheduleView = (() => {
     };
   }
 
+  function getMinskNowParts(date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== "literal") map[p.type] = p.value;
+    }
+
+    const hour = Number(map.hour === "24" ? "0" : map.hour);
+    const minute = Number(map.minute);
+    return {
+      isoDate: `${map.year}-${map.month}-${map.day}`,
+      minutes: hour * 60 + minute,
+    };
+  }
+
   function isLessonNow(dayDateISO, parsedTime) {
     if (!dayDateISO || !parsedTime) return false;
-    const now = new Date();
-    const todayISO = now.toISOString().slice(0, 10);
-    if (dayDateISO !== todayISO) return false;
-    const curMin = now.getHours() * 60 + now.getMinutes();
-    return curMin >= parsedTime.startMin && curMin <= parsedTime.endMin;
+    const minskNow = getMinskNowParts();
+    if (dayDateISO !== minskNow.isoDate) return false;
+    return minskNow.minutes >= parsedTime.startMin && minskNow.minutes <= parsedTime.endMin;
+  }
+
+  function isLessonRemoved(lesson) {
+    return Boolean(lesson?.is_removed) || lesson?.change?.type === "removed";
   }
 
   function flattenLessons(dayObj) {
@@ -30,14 +57,14 @@ const ScheduleView = (() => {
     if (Array.isArray(dayObj.slots)) {
       dayObj.slots.forEach((slot) => {
         (slot.lessons || []).forEach((l) => {
-          if (!l.is_removed) {
+          if (!isLessonRemoved(l)) {
             list.push({ ...l, time: l.time || slot.time });
           }
         });
       });
     } else if (Array.isArray(dayObj.lessons)) {
       dayObj.lessons.forEach((l) => {
-        if (!l.is_removed) list.push(l);
+        if (!isLessonRemoved(l)) list.push(l);
       });
     }
     return list.sort((a, b) => {
@@ -48,23 +75,42 @@ const ScheduleView = (() => {
     });
   }
 
+  function parseIsoParts(dateStr) {
+    if (!dateStr || typeof dateStr !== "string") return null;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) return null;
+    return {
+      year: y,
+      month: String(m).padStart(2, "0"),
+      day: String(d).padStart(2, "0"),
+    };
+  }
+
   function getWeekRangeLabels(weekOffset, days) {
-    if (Array.isArray(days) && days.length >= 6 && days[0].date && days[5].date) {
-      const start = new Date(days[0].date);
-      const end = new Date(days[5].date);
-      const sDay = String(start.getDate()).padStart(2, "0");
-      const sMon = String(start.getMonth() + 1).padStart(2, "0");
-      const eDay = String(end.getDate()).padStart(2, "0");
-      const eMon = String(end.getMonth() + 1).padStart(2, "0");
-      return {
-        top: `${sDay}.${sMon}`,
-        bottom: `${eDay}.${eMon}.${end.getFullYear()}`,
-      };
+    if (Array.isArray(days) && days.length >= 6) {
+      const first = parseIsoParts(days[0].date);
+      const last = parseIsoParts(days[5].date);
+      if (first && last) {
+        return {
+          top: `${first.day}.${first.month}`,
+          bottom: `${last.day}.${last.month}.${last.year}`,
+        };
+      }
     }
     return {
       top: weekOffset === 0 ? "Эта неделя" : `${weekOffset > 0 ? "+" + weekOffset : weekOffset} нед.`,
       bottom: weekOffset === 0 ? "Текущая" : "Смещение",
     };
+  }
+
+  function formatLessonGroups(lesson) {
+    if (Array.isArray(lesson.groups) && lesson.groups.length > 0) {
+      return lesson.groups
+        .map((g) => (typeof g === "string" ? g : (g?.name || g?.group_name || "")))
+        .filter(Boolean)
+        .join(", ");
+    }
+    return lesson.group_name || lesson.groups_text || "";
   }
 
   function render(state) {
@@ -104,12 +150,13 @@ const ScheduleView = (() => {
     const activeDay = days[selectedDay] || days[0] || { lessons: [], date: "" };
     const lessons = flattenLessons(activeDay);
 
-    const numVisible = settings.lesson_num_visible !== false;
-    const teacherVisible = settings.teacher_visible !== false;
-    const coffeeBreakEnabled = settings.coffee_break !== false;
-    const changeVisible = settings.change_lesson_visible !== false;
+    const numVisible = settings.settings__lesson_num_visible !== false;
+    const teacherVisible = settings.settings__teacher_visible !== false;
+    const coffeeBreakEnabled = settings.settings__coffee_break !== false;
+    const changeVisible = settings.settings__change_lesson_visible !== false;
+    const isTeacherMode = settings.work_mode === "teacher";
 
-    const subtitleText = settings.work_mode === "teacher"
+    const subtitleText = isTeacherMode
       ? (settings.teacher || state.tenantName || "Uni Box")
       : ([settings.faculty_name, settings.group_name].filter(Boolean).join(" • ") || state.tenantName || "Uni Box");
 
@@ -117,8 +164,8 @@ const ScheduleView = (() => {
       const dayItem = days[idx];
       let shortDate = dayItem?.shortDate || "";
       if (!shortDate && dayItem?.date) {
-        const parts = dayItem.date.split("-");
-        if (parts.length === 3) shortDate = `${parts[2]}.${parts[1]}`;
+        const parsedDate = parseIsoParts(dayItem.date);
+        if (parsedDate) shortDate = `${parsedDate.day}.${parsedDate.month}`;
       }
       return `
         <button class="day-seg ${idx === selectedDay ? "is-selected" : ""}" data-day="${idx}" type="button">
@@ -159,11 +206,17 @@ const ScheduleView = (() => {
         const parsed = parseMinutes(lesson.time);
         const isNow = isLessonNow(activeDay.date, parsed);
         const subject = lesson.subject || lesson.clean_subject || "Занятие";
-        const lessonType = lesson.lesson_type || lesson.type || "";
+        const lessonTypeText = lesson.lesson_type_name || lesson.lesson_type || lesson.type || "";
         const classroom = lesson.classroom || "";
+        const groupsText = isTeacherMode ? formatLessonGroups(lesson) : "";
+        const metaLine = [classroom, groupsText].filter(Boolean).join(" • ");
         const teacher = lesson.teacher || "";
         const photoUrl = lesson.teacher_photo || "";
         const hasChanges = Boolean(lesson.has_changes || lesson.change);
+
+        const targetBadge = lesson.target === "secondary"
+          ? (scheduleData?.secondary?.title || "Доп.")
+          : (lesson.target === "both" ? "Оба" : "");
 
         listHtml += `
           <article class="lesson-row-card">
@@ -173,11 +226,12 @@ const ScheduleView = (() => {
                 ${parsed?.endStr ? `<span class="lesson-time-end">${parsed.endStr}</span>` : ""}
               </div>
               <h3 class="lesson-title">${escapeHtml(subject)}</h3>
-              ${classroom ? `<div class="lesson-room">${escapeHtml(classroom)}</div>` : ""}
+              ${metaLine ? `<div class="lesson-room">${escapeHtml(metaLine)}</div>` : ""}
               <div class="pill-list">
                 ${isNow ? `<span class="pill-tag">Сейчас</span>` : ""}
                 ${numVisible && lesson.number ? `<span class="pill-tag">${lesson.number} пара</span>` : ""}
-                ${lessonType ? `<span class="pill-tag is-purple">${escapeHtml(lessonType)}</span>` : ""}
+                ${lessonTypeText ? `<span class="pill-tag is-purple">${escapeHtml(lessonTypeText)}</span>` : ""}
+                ${targetBadge ? `<span class="pill-tag">${escapeHtml(targetBadge)}</span>` : ""}
                 ${changeVisible && hasChanges ? `<span class="pill-tag is-orange">Изменено</span>` : ""}
               </div>
             </div>
