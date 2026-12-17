@@ -17,15 +17,67 @@ const UniBoxAPI = (() => {
     teacher: "",
   };
 
-  function initTelegram() {
+    function syncTelegramInsets() {
     if (!tg) return;
-    tg.ready();
-    tg.expand();
+    const rootStyle = document.documentElement.style;
+
+    const sa = tg.safeAreaInset || {};
+    const csa = tg.contentSafeAreaInset || {};
+
+    if (typeof sa.top === "number") rootStyle.setProperty("--tg-safe-area-inset-top", `${sa.top}px`);
+    if (typeof sa.bottom === "number") rootStyle.setProperty("--tg-safe-area-inset-bottom", `${sa.bottom}px`);
+    if (typeof sa.left === "number") rootStyle.setProperty("--tg-safe-area-inset-left", `${sa.left}px`);
+    if (typeof sa.right === "number") rootStyle.setProperty("--tg-safe-area-inset-right", `${sa.right}px`);
+
+    if (typeof csa.top === "number") rootStyle.setProperty("--tg-content-safe-area-inset-top", `${csa.top}px`);
+    if (typeof csa.bottom === "number") rootStyle.setProperty("--tg-content-safe-area-inset-bottom", `${csa.bottom}px`);
+    if (typeof csa.left === "number") rootStyle.setProperty("--tg-content-safe-area-inset-left", `${csa.left}px`);
+    if (typeof csa.right === "number") rootStyle.setProperty("--tg-content-safe-area-inset-right", `${csa.right}px`);
+  }
+
+  function requestFullscreenMode() {
+    if (!tg) return;
     try {
-      tg.setHeaderColor("#000000");
-      tg.setBackgroundColor("#000000");
+      if (!tg.isExpanded && typeof tg.expand === "function") {
+        tg.expand();
+      }
+      if (typeof tg.disableVerticalSwipes === "function") {
+        tg.disableVerticalSwipes();
+      }
+      if (!tg.isFullscreen && typeof tg.requestFullscreen === "function") {
+        tg.requestFullscreen();
+      }
     } catch (_) {}
   }
+
+  function initTelegram() {
+    if (!tg) return;
+    try {
+      tg.ready();
+      if (typeof tg.setHeaderColor === "function") {
+        tg.setHeaderColor("#000000");
+      }
+      if (typeof tg.setBackgroundColor === "function") {
+        tg.setBackgroundColor("#000000");
+      }
+    } catch (_) {}
+
+    syncTelegramInsets();
+    requestFullscreenMode();
+
+    if (typeof tg.onEvent === "function") {
+      tg.onEvent("safeAreaChanged", syncTelegramInsets);
+      tg.onEvent("contentSafeAreaChanged", syncTelegramInsets);
+      tg.onEvent("viewportChanged", syncTelegramInsets);
+      tg.onEvent("fullscreenChanged", () => {
+        syncTelegramInsets();
+        if (!tg.isFullscreen) {
+          requestFullscreenMode();
+        }
+      });
+    }
+  }
+
 
   function saveTokens(nextAccess, nextRefresh) {
     if (nextAccess) {
