@@ -1,6 +1,13 @@
 const UniBoxAPI = (() => {
   const BASE_URL = "https://api.uni-box.by";
   const NATIVE_APP_URL = "https://get.uni-box.by";
+  const PREMIUM_TERMS_URL = "https://uni-box.by/premium/agree";
+
+  const AUTH_CONFIG = {
+    googleClientId: "741919890700-eaonk9hej8gm6qt8mnl59ra86q739ja5.apps.googleusercontent.com",
+    appleClientId: "service.uni-box",
+    appleRedirectUri: "https://telegram.uni-box.by/",
+  };
 
   const tg = window.Telegram?.WebApp || null;
   let accessToken = localStorage.getItem("unibox_tma_access_token") || "";
@@ -17,7 +24,7 @@ const UniBoxAPI = (() => {
     teacher: "",
   };
 
-    function syncTelegramInsets() {
+  function syncTelegramInsets() {
     if (!tg) return;
     const rootStyle = document.documentElement.style;
 
@@ -44,9 +51,6 @@ const UniBoxAPI = (() => {
       if (typeof tg.disableVerticalSwipes === "function") {
         tg.disableVerticalSwipes();
       }
-      if (!tg.isFullscreen && typeof tg.requestFullscreen === "function") {
-        tg.requestFullscreen();
-      }
     } catch (_) {}
   }
 
@@ -69,15 +73,28 @@ const UniBoxAPI = (() => {
       tg.onEvent("safeAreaChanged", syncTelegramInsets);
       tg.onEvent("contentSafeAreaChanged", syncTelegramInsets);
       tg.onEvent("viewportChanged", syncTelegramInsets);
-      tg.onEvent("fullscreenChanged", () => {
-        syncTelegramInsets();
-        if (!tg.isFullscreen) {
-          requestFullscreenMode();
-        }
-      });
     }
   }
 
+  function hasSession() {
+    return Boolean(accessToken || refreshToken);
+  }
+
+  function hasTelegramInitData() {
+    return Boolean(tg?.initData);
+  }
+
+  function canOpenTelegramInvoice() {
+    return Boolean(tg && typeof tg.openInvoice === "function");
+  }
+
+  function getAuthDeviceType() {
+    return hasTelegramInitData() ? "tma" : "web";
+  }
+
+  function getDeviceName() {
+    return hasTelegramInitData() ? "Telegram Mini App" : "Telegram Web";
+  }
 
   function saveTokens(nextAccess, nextRefresh) {
     if (nextAccess) {
@@ -104,7 +121,7 @@ const UniBoxAPI = (() => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-App-Platform": "tma",
+          "X-App-Platform": getAuthDeviceType(),
         },
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
@@ -121,7 +138,7 @@ const UniBoxAPI = (() => {
   async function request(path, options = {}, retryOn401 = true) {
     const headers = {
       "Content-Type": "application/json",
-      "X-App-Platform": "tma",
+      "X-App-Platform": getAuthDeviceType(),
       ...(options.headers || {}),
     };
 
@@ -146,14 +163,85 @@ const UniBoxAPI = (() => {
 
     if (!res.ok) {
       let errMsg = `HTTP ${res.status}`;
+      let errCode = "";
       try {
         const errJson = await res.json();
-        if (errJson.error) errMsg = errJson.error;
+        if (errJson.error) errMsg = typeof errJson.error === "string" ? errJson.error : (errJson.error.message || errMsg);
+        if (errJson.message && !errJson.error) errMsg = errJson.message;
+        if (errJson.code) errCode = errJson.code;
+        if (!errCode && errJson.error && errJson.error.code) errCode = errJson.error.code;
       } catch (_) {}
-      throw new Error(errMsg);
+      const err = new Error(errMsg);
+      err.status = res.status;
+      err.code = errCode;
+      throw err;
     }
 
     return res.json();
+  }
+
+  async function loginWithPassword(username, password) {
+    const data = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: String(username || "").trim(),
+        password: String(password || ""),
+        device_name: getDeviceName(),
+        device_type: getAuthDeviceType(),
+      }),
+    }, false);
+
+    if (!data.access_token) {
+      throw new Error("Сервер не вернул токен доступа");
+    }
+    saveTokens(data.access_token, data.refresh_token);
+    return data;
+  }
+
+  async function loginWithGoogle(idToken, extra = {}) {
+    const body = {
+      id_token: idToken,
+      device_name: getDeviceName(),
+      device_type: getAuthDeviceType(),
+      require_tenant_for_new: true,
+    };
+    if (extra.tenantId) {
+      body.tenant_id = extra.tenantId;
+    }
+    const data = await request("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, false);
+
+    if (!data.access_token) {
+      throw new Error("Сервер не вернул токен доступа");
+    }
+    saveTokens(data.access_token, data.refresh_token);
+    return data;
+  }
+
+  async function loginWithApple({ idToken, rawNonce, firstName, lastName, tenantId } = {}) {
+    const body = {
+      id_token: idToken,
+      device_name: getDeviceName(),
+      device_type: getAuthDeviceType(),
+      require_tenant_for_new: true,
+    };
+    if (rawNonce) body.raw_nonce = rawNonce;
+    if (firstName) body.first_name = firstName;
+    if (lastName) body.last_name = lastName;
+    if (tenantId) body.tenant_id = tenantId;
+
+    const data = await request("/api/auth/apple", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, false);
+
+    if (!data.access_token) {
+      throw new Error("Сервер не вернул токен доступа");
+    }
+    saveTokens(data.access_token, data.refresh_token);
+    return data;
   }
 
   async function authenticateTelegram() {
@@ -180,7 +268,20 @@ const UniBoxAPI = (() => {
     }
 
     saveTokens(data.access_token, data.refresh_token);
-    return true;
+    return data;
+  }
+
+  async function logout() {
+    const currentRefresh = refreshToken;
+    try {
+      if (accessToken || currentRefresh) {
+        await request("/api/auth/logout", {
+          method: "POST",
+          body: JSON.stringify(currentRefresh ? { refresh_token: currentRefresh } : {}),
+        }, false);
+      }
+    } catch (_) {}
+    clearTokens();
   }
 
   function parseBool(val, fallback = true) {
@@ -208,8 +309,11 @@ const UniBoxAPI = (() => {
   }
 
   async function fetchBootstrap() {
-    if (!accessToken) {
-      await authenticateTelegram();
+    if (!hasSession()) {
+      const err = new Error("Требуется авторизация");
+      err.status = 401;
+      err.code = "AUTH_REQUIRED";
+      throw err;
     }
 
     try {
@@ -218,12 +322,49 @@ const UniBoxAPI = (() => {
         user: data.user || {},
         tenant: data.tenant || null,
         tenants: Array.isArray(data.tenants) ? data.tenants : [],
+        features: data.features || {},
+        premiumFeatures: Array.isArray(data.premium_features) ? data.premium_features : [],
         storage: extractStorageSettings(data.storage || {}),
       };
     } catch (err) {
-      clearTokens();
+      if (err.status === 401) {
+        clearTokens();
+      }
       throw err;
     }
+  }
+
+  async function fetchPublicTenants() {
+    const data = await request("/api/tenants", {}, false);
+    return Array.isArray(data.tenants) ? data.tenants : [];
+  }
+
+  async function fetchBillingPlans() {
+    const data = await request("/api/billing/plans");
+    return Array.isArray(data.plans) ? data.plans : [];
+  }
+
+  async function createTelegramStarsInvoice(planId) {
+    return request("/api/billing/telegram/invoice", {
+      method: "POST",
+      body: JSON.stringify({ plan_id: planId }),
+    });
+  }
+
+  function openTelegramInvoice(invoiceUrl) {
+    return new Promise((resolve) => {
+      if (!canOpenTelegramInvoice()) {
+        resolve("unsupported");
+        return;
+      }
+      try {
+        tg.openInvoice(invoiceUrl, (status) => {
+          resolve(status || "unknown");
+        });
+      } catch (_) {
+        resolve("failed");
+      }
+    });
   }
 
   async function fetchFaculties() {
@@ -279,18 +420,36 @@ const UniBoxAPI = (() => {
     });
   }
 
-  function openNativeApp() {
+  function openExternalUrl(url) {
     if (tg?.openLink) {
-      tg.openLink(NATIVE_APP_URL);
+      tg.openLink(url);
     } else {
-      window.open(NATIVE_APP_URL, "_blank", "noopener,noreferrer");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   }
 
+  function openNativeApp() {
+    openExternalUrl(NATIVE_APP_URL);
+  }
+
   return {
+    AUTH_CONFIG,
+    PREMIUM_TERMS_URL,
     initTelegram,
+    hasSession,
+    hasTelegramInitData,
+    canOpenTelegramInvoice,
+    clearTokens,
+    loginWithPassword,
+    loginWithGoogle,
+    loginWithApple,
     authenticateTelegram,
+    logout,
     fetchBootstrap,
+    fetchPublicTenants,
+    fetchBillingPlans,
+    createTelegramStarsInvoice,
+    openTelegramInvoice,
     fetchFaculties,
     fetchGroups,
     fetchTeachers,
@@ -299,6 +458,7 @@ const UniBoxAPI = (() => {
     updateWorkMode,
     saveProfile,
     saveSetting,
+    openExternalUrl,
     openNativeApp,
     defaultSettings,
   };

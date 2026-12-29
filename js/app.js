@@ -1,7 +1,19 @@
 (() => {
+  // Временно отключаем расписание в мини-приложении; вернуть в 1 строку.
+  const SHOW_SCHEDULE = false;
+
   const SF_SVGS = {
     "calendar.day.timeline.right": `
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 9h18M8 13h6M8 17h4"/></svg>
+    `,
+    "star.fill": `
+      <svg viewBox="0 0 24 24"><path d="M12 2.8l2.82 5.71 6.3.92-4.56 4.44 1.08 6.27L12 17.18 6.36 20.14l1.08-6.27L2.88 9.43l6.3-.92L12 2.8z" style="fill:currentColor;stroke:none;"/></svg>
+    `,
+    "checkmark.circle.fill": `
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" style="fill:currentColor;stroke:none;"/><path d="M8 12.4l2.7 2.7L16.3 9.5" style="stroke:#000;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round;"/></svg>
+    `,
+    "rectangle.portrait.and.arrow.right": `
+      <svg viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M15 16l4-4-4-4"/><path d="M19 12H9"/></svg>
     `,
     "person.crop.circle": `
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="3"/><path d="M6.5 19.2c1.4-2.1 3.3-3.2 5.5-3.2s4.1 1.1 5.5 3.2"/></svg>
@@ -30,21 +42,38 @@
   const container = document.getElementById("screen-container");
   const toastEl = document.getElementById("toast");
   let toastTimer = null;
+  let sessionEpoch = 0;
 
   const todayIdx = Math.min(Math.max((new Date().getDay() + 6) % 7, 0), 5);
 
   const state = {
-    activeTab: "schedule",
+    showSchedule: SHOW_SCHEDULE,
+    booting: true,
+    authenticated: false,
+    activeTab: SHOW_SCHEDULE ? "schedule" : "premium",
     weekOffset: 0,
     selectedDay: todayIdx,
     tenant: null,
     tenants: [],
+    publicTenants: [],
     tenantName: "Uni Box",
     user: null,
+    features: {},
+    premiumFeatures: [],
     settings: { ...UniBoxAPI.defaultSettings },
     scheduleData: null,
-    loadingSchedule: true,
-    authError: "",
+    loadingSchedule: SHOW_SCHEDULE,
+    authLoading: false,
+    authNotice: "",
+    authDraftUsername: "",
+    billingPlans: [],
+    loadingPlans: false,
+    plansError: "",
+    selectedPlanId: "premium_month",
+    paying: false,
+    pollingEntitlement: false,
+    paymentMessage: "",
+    paymentMessageType: "",
     faculties: [],
     groups: [],
     teachers: [],
@@ -70,18 +99,37 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.classList.remove("is-visible");
-    }, 1800);
+    }, 2200);
   }
 
   function syncDockAndBackground() {
-    appEl?.classList.toggle("has-dots", state.activeTab === "schedule");
-    document.querySelectorAll(".ios-dock-btn[data-tab]").forEach((b) => {
-      b.classList.toggle("is-active", b.getAttribute("data-tab") === state.activeTab);
+    appEl?.classList.toggle("is-auth-mode", !state.authenticated || state.booting);
+    appEl?.classList.toggle("has-dots", state.authenticated && state.showSchedule && state.activeTab === "schedule");
+
+    document.querySelectorAll(".ios-dock-btn[data-tab]").forEach((btn) => {
+      const tab = btn.getAttribute("data-tab");
+      if (tab === "schedule") {
+        btn.classList.toggle("is-hidden", !state.showSchedule);
+      }
+      btn.classList.toggle("is-active", tab === state.activeTab);
     });
   }
 
+  function applyBootstrapData(bootData) {
+    state.user = bootData.user;
+    state.tenant = bootData.tenant;
+    state.tenants = bootData.tenants;
+    state.features = bootData.features || {};
+    state.premiumFeatures = bootData.premiumFeatures || [];
+    state.tenantName = bootData.tenant?.name || "Uni Box";
+    state.settings = { ...UniBoxAPI.defaultSettings, ...bootData.storage };
+    state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
+    state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
+    state.authenticated = true;
+  }
+
   async function loadCatalogForCurrentMode() {
-    if (state.authError) return;
+    if (!state.authenticated || !state.showSchedule) return;
     const mode = state.draftMode || (state.settings.work_mode === "teacher" ? "teacher" : "student");
     try {
       if (mode === "teacher") {
@@ -103,10 +151,9 @@
   }
 
   async function refreshSchedule(offset = state.weekOffset) {
-    if (state.authError) {
+    if (!state.authenticated || !state.showSchedule) {
       state.loadingSchedule = false;
       state.scheduleData = null;
-      if (state.activeTab === "schedule") renderScreen();
       return;
     }
 
@@ -123,35 +170,219 @@
     }
   }
 
-  function renderAuthErrorScreen() {
-    container.innerHTML = `
-      <header class="ios-top-bar">
-        <div>
-          <h1 class="ios-screen-title">Uni Box</h1>
-          <p class="ios-screen-sub">Авторизация Telegram</p>
-        </div>
-      </header>
-      <div class="ios-empty-card">
-        <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:6px;">Не удалось войти через Telegram</div>
-        <div style="font-size:13px;">${escapeHtml(state.authError || "Проверьте запуск внутри Telegram Mini App")}</div>
-        <button class="ios-pill-btn" id="btn-open-native-auth" type="button">Открыть приложение Uni Box</button>
-      </div>
-    `;
-    container.querySelector("#btn-open-native-auth")?.addEventListener("click", () => {
-      UniBoxAPI.openNativeApp();
-    });
+  async function loadBillingPlans() {
+    if (!state.authenticated) return;
+    state.loadingPlans = true;
+    state.plansError = "";
+    if (state.activeTab === "premium") renderScreen();
+    try {
+      const plans = await UniBoxAPI.fetchBillingPlans();
+      state.billingPlans = plans;
+      if (plans.length > 0 && !plans.some((p) => p.id === state.selectedPlanId)) {
+        state.selectedPlanId = plans[0].id;
+      }
+    } catch (err) {
+      state.billingPlans = [];
+      state.plansError = err?.message || "Не удалось загрузить тарифы";
+    } finally {
+      state.loadingPlans = false;
+      if (state.activeTab === "premium") renderScreen();
+    }
+  }
+
+  async function pollEntitlementAfterPayment(previousExpiresAt, epoch) {
+    state.pollingEntitlement = true;
+    state.paymentMessage = "Оплата получена. Активируем подписку...";
+    state.paymentMessageType = "success";
+    renderScreen();
+
+    for (let i = 0; i < 6; i += 1) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      try {
+        const bootData = await UniBoxAPI.fetchBootstrap();
+        if (epoch !== sessionEpoch || !state.authenticated) return;
+        applyBootstrapData(bootData);
+        const nextExp = Number(bootData.user?.premium_expires_at || 0);
+        if (bootData.user?.is_premium && (!previousExpiresAt || nextExp > Number(previousExpiresAt))) {
+          state.pollingEntitlement = false;
+          state.paymentMessage = "Подписка Uni Box Premium активирована.";
+          state.paymentMessageType = "success";
+          showToast("Premium активирован");
+          renderScreen();
+          return;
+        }
+      } catch (_) {}
+    }
+
+    if (epoch !== sessionEpoch || !state.authenticated) return;
+    state.pollingEntitlement = false;
+    state.paymentMessage = "Оплата прошла. Если статус не обновился, откройте экран через пару секунд.";
+    state.paymentMessageType = "success";
+    renderScreen();
+  }
+
+  async function handlePayWithStars() {
+    if (state.paying || state.pollingEntitlement) return;
+    const planId = state.selectedPlanId || state.billingPlans[0]?.id;
+    if (!planId) return;
+
+    const epoch = sessionEpoch;
+    state.paying = true;
+    state.paymentMessage = "";
+    renderScreen();
+
+    try {
+      const res = await UniBoxAPI.createTelegramStarsInvoice(planId);
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      const invoiceUrl = res?.invoice_url;
+      if (!invoiceUrl) {
+        throw new Error("Сервер не вернул ссылку на оплату");
+      }
+
+      const prevExpires = state.user?.premium_expires_at || null;
+      const status = await UniBoxAPI.openTelegramInvoice(invoiceUrl);
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      state.paying = false;
+
+      if (status === "paid") {
+        await pollEntitlementAfterPayment(prevExpires, epoch);
+      } else if (status === "cancelled") {
+        showToast("Оплата отменена");
+        renderScreen();
+      } else if (status === "unsupported") {
+        state.paymentMessage = "Откройте мини-приложение внутри Telegram для оплаты Stars.";
+        state.paymentMessageType = "error";
+        renderScreen();
+      } else if (status === "pending") {
+        state.paymentMessage = "Платёж обрабатывается Telegram. Проверьте статус позже.";
+        state.paymentMessageType = "success";
+        renderScreen();
+      } else {
+        state.paymentMessage = "Не удалось завершить оплату. Попробуйте ещё раз.";
+        state.paymentMessageType = "error";
+        renderScreen();
+      }
+    } catch (err) {
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      state.paying = false;
+      let msg = err?.message || "Ошибка создания счёта";
+      if (err?.code === "FEATURE_DISABLED") {
+        msg = "Оплата через Telegram Stars сейчас временно отключена.";
+      } else if (err?.code === "BILLING_NOT_CONFIGURED") {
+        msg = "Оплата Telegram Stars ещё не настроена на сервере.";
+      }
+      state.paymentMessage = msg;
+      state.paymentMessageType = "error";
+      renderScreen();
+    }
+  }
+
+  async function handleAuthenticated() {
+    const epoch = ++sessionEpoch;
+    state.authLoading = true;
+    state.authNotice = "";
+    renderScreen();
+    try {
+      const bootData = await UniBoxAPI.fetchBootstrap();
+      if (epoch !== sessionEpoch) return;
+      applyBootstrapData(bootData);
+      state.activeTab = state.showSchedule ? "schedule" : "premium";
+      state.paymentMessage = "";
+      state.paymentMessageType = "";
+      state.authLoading = false;
+      renderScreen();
+      await loadBillingPlans();
+      if (epoch !== sessionEpoch) return;
+      if (state.showSchedule) {
+        await refreshSchedule(0);
+      }
+    } catch (err) {
+      if (epoch !== sessionEpoch) return;
+      state.authenticated = false;
+      state.authLoading = false;
+      state.authNotice = err?.message || "Не удалось загрузить профиль";
+      renderScreen();
+    }
+  }
+
+  async function handleLogout() {
+    sessionEpoch += 1;
+    await UniBoxAPI.logout();
+    state.authenticated = false;
+    state.user = null;
+    state.tenant = null;
+    state.tenants = [];
+    state.tenantName = "Uni Box";
+    state.features = {};
+    state.premiumFeatures = [];
+    state.settings = { ...UniBoxAPI.defaultSettings };
+    state.scheduleData = null;
+    state.loadingSchedule = false;
+    state.faculties = [];
+    state.groups = [];
+    state.teachers = [];
+    state.billingPlans = [];
+    state.loadingPlans = false;
+    state.plansError = "";
+    state.selectedPlanId = "premium_month";
+    state.paying = false;
+    state.pollingEntitlement = false;
+    state.paymentMessage = "";
+    state.paymentMessageType = "";
+    state.editingProfile = false;
+    state.workModeEditorOpen = true;
+    state.authDraftUsername = "";
+    state.authNotice = "";
+    renderScreen();
+    showToast("Вы вышли из аккаунта");
   }
 
   function renderScreen() {
     syncDockAndBackground();
 
-    if (state.authError && !state.loadingSchedule) {
-      renderAuthErrorScreen();
+    if (state.booting) {
+      container.innerHTML = `
+        <div class="ios-empty-card" style="margin-top:64px;">
+          <div style="font-size:15px;font-weight:600;color:#fff;">Загрузка Uni Box...</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (!state.authenticated) {
+      container.innerHTML = AuthView.render(state);
+      AuthView.bindEvents(container, state, {
+        setLoading: (loading, notice) => {
+          state.authLoading = loading;
+          state.authNotice = notice;
+          renderScreen();
+        },
+        onLoadPublicTenants: async () => {
+          state.publicTenants = await UniBoxAPI.fetchPublicTenants();
+        },
+        onAuthenticated: handleAuthenticated,
+      });
       hydrateIcons(container);
       return;
     }
 
-    if (state.activeTab === "schedule") {
+    if (state.activeTab === "premium") {
+      container.innerHTML = PremiumView.render(state);
+      PremiumView.bindEvents(container, state, {
+        onSelectPlan: (planId) => {
+          state.selectedPlanId = planId;
+          state.paymentMessage = "";
+          renderScreen();
+        },
+        onRetryPlans: () => {
+          loadBillingPlans();
+        },
+        onPay: () => {
+          handlePayWithStars();
+        },
+      });
+    } else if (state.activeTab === "schedule" && state.showSchedule) {
       container.innerHTML = ScheduleView.render(state);
       ScheduleView.bindEvents(container, state, async (patch) => {
         const weekChanged = typeof patch.weekOffset === "number" && patch.weekOffset !== state.weekOffset;
@@ -180,12 +411,20 @@
           state.editingProfile = false;
           renderScreen();
         },
+        onGoPremium: async () => {
+          state.activeTab = "premium";
+          renderScreen();
+          if (state.billingPlans.length === 0 && !state.loadingPlans) {
+            await loadBillingPlans();
+          }
+        },
         onGoSettings: async () => {
           state.activeTab = "settings";
           renderScreen();
           await loadCatalogForCurrentMode();
           renderScreen();
         },
+        onLogout: handleLogout,
       }, showToast);
     } else if (state.activeTab === "settings") {
       container.innerHTML = SettingsView.render(state);
@@ -200,19 +439,15 @@
         },
         onTenantChange: async (slug) => {
           await UniBoxAPI.updateTenant(slug);
-          const boot = await UniBoxAPI.fetchBootstrap();
-          state.user = boot.user;
-          state.tenant = boot.tenant;
-          state.tenants = boot.tenants.length ? boot.tenants : state.tenants;
-          state.tenantName = boot.tenant?.name || slug;
-          state.settings = { ...UniBoxAPI.defaultSettings, ...boot.storage };
-          state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
-          state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
+          const bootData = await UniBoxAPI.fetchBootstrap();
+          applyBootstrapData(bootData);
           state.faculties = [];
           state.groups = [];
           state.teachers = [];
           await loadCatalogForCurrentMode();
-          await refreshSchedule(state.weekOffset);
+          if (state.showSchedule) {
+            await refreshSchedule(state.weekOffset);
+          }
           renderScreen();
         },
         onModeDraftChange: async (mode) => {
@@ -242,6 +477,14 @@
         onDisplayToggle: (key, val) => {
           state.settings[key] = val;
         },
+        onGoPremium: async () => {
+          state.activeTab = "premium";
+          renderScreen();
+          if (state.billingPlans.length === 0 && !state.loadingPlans) {
+            await loadBillingPlans();
+          }
+        },
+        onLogout: handleLogout,
       }, showToast);
     }
 
@@ -253,21 +496,17 @@
       btn.addEventListener("click", async () => {
         const tab = btn.getAttribute("data-tab");
         if (!tab || tab === state.activeTab) return;
+        if (tab === "schedule" && !state.showSchedule) return;
         state.activeTab = tab;
         renderScreen();
         if (tab === "settings") {
           await loadCatalogForCurrentMode();
           renderScreen();
+        } else if (tab === "premium" && state.billingPlans.length === 0 && !state.loadingPlans) {
+          await loadBillingPlans();
         }
       });
     });
-  }
-
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
   }
 
   async function boot() {
@@ -276,24 +515,30 @@
     bindDock();
     renderScreen();
 
-    try {
-      const bootData = await UniBoxAPI.fetchBootstrap();
-      state.authError = "";
-      state.user = bootData.user;
-      state.tenant = bootData.tenant;
-      state.tenants = bootData.tenants;
-      state.tenantName = bootData.tenant?.name || "Uni Box";
-      state.settings = { ...UniBoxAPI.defaultSettings, ...bootData.storage };
-      state.draftMode = state.settings.work_mode === "teacher" ? "teacher" : "student";
-      state.workModeEditorOpen = !(state.settings.group_name || state.settings.teacher);
-    } catch (err) {
-      state.authError = err?.message || "Ошибка авторизации";
-      state.loadingSchedule = false;
-      renderScreen();
-      return;
+    if (UniBoxAPI.hasSession()) {
+      try {
+        const bootData = await UniBoxAPI.fetchBootstrap();
+        applyBootstrapData(bootData);
+        state.booting = false;
+        renderScreen();
+        await loadBillingPlans();
+        if (state.showSchedule) {
+          await refreshSchedule(0);
+        }
+        return;
+      } catch (err) {
+        if (err?.status === 401) {
+          UniBoxAPI.clearTokens();
+          state.authNotice = "";
+        } else {
+          state.authNotice = err?.message || "Нет связи с сервером. Повторите попытку.";
+        }
+      }
     }
 
-    await refreshSchedule(0);
+    state.authenticated = false;
+    state.booting = false;
+    renderScreen();
   }
 
   boot();

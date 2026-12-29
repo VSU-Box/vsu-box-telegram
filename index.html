@@ -4,18 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Uni Box</title>
-  <script src="https://telegram.org/js/telegram-web-app.js?1"></script>
-  <link rel="stylesheet" href="styles/ios.css?1" />
+  <script src="https://telegram.org/js/telegram-web-app.js?2"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js" async defer></script>
+  <link rel="stylesheet" href="styles/ios.css?2" />
 </head>
 <body>
   <div id="app" class="ios-app">
     <main id="screen-container" class="ios-main"></main>
 
     <nav class="ios-dock-wrap" aria-label="Навигация">
-      <div class="ios-dock">
-        <button class="ios-dock-btn is-active" data-tab="schedule" type="button">
+      <div class="ios-dock" id="ios-dock">
+        <button class="ios-dock-btn is-hidden" data-tab="schedule" type="button">
           <span class="sf-icon" data-sf="calendar.day.timeline.right"></span>
           <span class="ios-dock-label">Расписание</span>
+        </button>
+        <button class="ios-dock-btn is-active" data-tab="premium" type="button">
+          <span class="sf-icon" data-sf="star.fill"></span>
+          <span class="ios-dock-label">Premium</span>
         </button>
         <button class="ios-dock-btn" data-tab="profile" type="button">
           <span class="sf-icon" data-sf="person.crop.circle"></span>
@@ -31,10 +37,12 @@
 
   <div id="toast" class="ios-toast" role="status" aria-live="polite"></div>
 
-  <script src="js/api.js?1"></script>
-  <script src="js/schedule.js?1"></script>
-  <script src="js/profile.js?1"></script>
-  <script src="js/settings.js?1"></script>
-  <script src="js/app.js?1"></script>
+  <script src="js/api.js?2"></script>
+  <script src="js/auth.js?2"></script>
+  <script src="js/premium.js?2"></script>
+  <script src="js/schedule.js?2"></script>
+  <script src="js/profile.js?2"></script>
+  <script src="js/settings.js?2"></script>
+  <script src="js/app.js?2"></script>
 </body>
 </html>

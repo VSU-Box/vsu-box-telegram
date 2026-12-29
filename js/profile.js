@@ -64,12 +64,23 @@ const ProfileView = (() => {
           </div>
         </div>
 
+        <button class="capsule-row capsule-row--button" id="profile-go-premium" type="button">
+          <div class="capsule-row-left">
+            <span class="capsule-row-icon" style="color:var(--ios-blue);"><span class="sf-icon" data-sf="star.fill"></span></span>
+            <div>
+              <div class="capsule-row-title">Uni Box Premium</div>
+              <div class="capsule-row-sub">${user.is_premium ? "Подписка активна" : "Оформить через Telegram Stars"}</div>
+            </div>
+          </div>
+          <span class="capsule-chevron"><span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;"></span></span>
+        </button>
+
         <button class="capsule-row capsule-row--button" id="profile-go-settings" type="button">
           <div class="capsule-row-left">
             <span class="capsule-row-icon"><span class="sf-icon" data-sf="gearshape"></span></span>
             <div>
               <div class="capsule-row-title">Настройки</div>
-              <div class="capsule-row-sub">Режим работы, группа и отображение</div>
+              <div class="capsule-row-sub">Университет и аккаунт</div>
             </div>
           </div>
           <span class="capsule-chevron"><span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;"></span></span>
@@ -80,10 +91,20 @@ const ProfileView = (() => {
             <span class="capsule-row-icon"><span class="sf-icon" data-sf="arrow.up.right.square"></span></span>
             <div>
               <div class="capsule-row-title">Нативное приложение</div>
-              <div class="capsule-row-sub">Учёба, мультирасписание, зачётка и Premium</div>
+              <div class="capsule-row-sub">Расписание, учёба, зачётка и виджеты</div>
             </div>
           </div>
           <span class="capsule-chevron"><span class="sf-icon" data-sf="chevron.right" style="width:15px;height:15px;"></span></span>
+        </button>
+
+        <button class="capsule-row capsule-row--button" id="profile-logout-btn" type="button">
+          <div class="capsule-row-left">
+            <span class="capsule-row-icon" style="color:#ff453a;"><span class="sf-icon" data-sf="rectangle.portrait.and.arrow.right"></span></span>
+            <div>
+              <div class="capsule-row-title" style="color:#ff453a;">Выйти из аккаунта</div>
+              <div class="capsule-row-sub">Сменить аккаунт для оплаты или профиля</div>
+            </div>
+          </div>
         </button>
       </div>
 
@@ -121,12 +142,20 @@ const ProfileView = (() => {
       }
     });
 
+    container.querySelector("#profile-go-premium")?.addEventListener("click", () => {
+      handlers.onGoPremium();
+    });
+
     container.querySelector("#profile-go-settings")?.addEventListener("click", () => {
       handlers.onGoSettings();
     });
 
     container.querySelector("#profile-open-native")?.addEventListener("click", () => {
       UniBoxAPI.openNativeApp();
+    });
+
+    container.querySelector("#profile-logout-btn")?.addEventListener("click", () => {
+      handlers.onLogout();
     });
   }
 
