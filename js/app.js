@@ -66,6 +66,7 @@
     authLoading: false,
     authNotice: "",
     authDraftUsername: "",
+    handoffMode: null,
     billingPlans: [],
     loadingPlans: false,
     plansError: "",
@@ -513,6 +514,16 @@
     UniBoxAPI.initTelegram();
     hydrateIcons(document);
     bindDock();
+
+    const handoffParams = UniBoxAPI.getHandoffParams();
+    if (handoffParams) {
+      state.handoffMode = handoffParams;
+      state.authenticated = false;
+      state.booting = false;
+      renderScreen();
+      return;
+    }
+
     renderScreen();
 
     if (UniBoxAPI.hasSession()) {

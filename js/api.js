@@ -88,6 +88,18 @@ const UniBoxAPI = (() => {
     return Boolean(tg && typeof tg.openInvoice === "function");
   }
 
+  function getHandoffParams() {
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      const handoffId = (params.get("handoff") || "").trim().toLowerCase();
+      const provider = (params.get("provider") || "").trim().toLowerCase();
+      if (/^[a-f0-9]{32}$/.test(handoffId) && (provider === "google" || provider === "apple")) {
+        return { handoffId, provider };
+      }
+    } catch (_) {}
+    return null;
+  }
+
   function getAuthDeviceType() {
     return hasTelegramInitData() ? "tma" : "web";
   }
@@ -178,6 +190,60 @@ const UniBoxAPI = (() => {
     }
 
     return res.json();
+  }
+
+  async function initAuthHandoff(provider) {
+    return request("/api/auth/handoff/init", {
+      method: "POST",
+      body: JSON.stringify({
+        provider,
+        device_name: getDeviceName(),
+        device_type: getAuthDeviceType(),
+      }),
+    }, false);
+  }
+
+  async function completeAuthHandoff({ handoffId, provider, idToken, rawNonce, firstName, lastName, tenantId } = {}) {
+    const body = {
+      handoff_id: handoffId,
+      provider,
+      id_token: idToken,
+      require_tenant_for_new: true,
+    };
+    if (rawNonce) body.raw_nonce = rawNonce;
+    if (firstName) body.first_name = firstName;
+    if (lastName) body.last_name = lastName;
+    if (tenantId) body.tenant_id = tenantId;
+    return request("/api/auth/handoff/complete", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }, false);
+  }
+
+  async function pollAuthHandoff(handoffId, pollToken) {
+    const data = await request("/api/auth/handoff/poll", {
+      method: "POST",
+      body: JSON.stringify({
+        handoff_id: handoffId,
+        poll_token: pollToken,
+      }),
+    }, false);
+    if (data.status === "ready" && data.access_token) {
+      saveTokens(data.access_token, data.refresh_token);
+    }
+    return data;
+  }
+
+  async function cancelAuthHandoff(handoffId, pollToken) {
+    try {
+      await request("/api/auth/handoff/cancel", {
+        method: "POST",
+        body: JSON.stringify({
+          handoff_id: handoffId,
+          poll_token: pollToken,
+        }),
+      }, false);
+    } catch (_) {}
   }
 
   async function loginWithPassword(username, password) {
@@ -439,7 +505,12 @@ const UniBoxAPI = (() => {
     hasSession,
     hasTelegramInitData,
     canOpenTelegramInvoice,
+    getHandoffParams,
     clearTokens,
+    initAuthHandoff,
+    completeAuthHandoff,
+    pollAuthHandoff,
+    cancelAuthHandoff,
     loginWithPassword,
     loginWithGoogle,
     loginWithApple,

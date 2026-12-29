@@ -1,12 +1,29 @@
 const AuthView = (() => {
   let googleInitialized = false;
   let gsiRetryTimer = null;
-  let pendingOAuth = null; // { provider: 'google' | 'apple', payload: {...} }
+  let pendingOAuth = null; // { provider: 'google' | 'apple', payload: {...}, handoffId?: string }
+  let activeHandoff = null; // { handoffId, pollToken, bridgeUrl, provider }
+  let handoffEpoch = 0;
+  let handoffTimer = null;
+  let handoffVisHandler = null;
+  let bridgeCompletedUrl = "";
 
   function clearGsiRetryTimer() {
     if (gsiRetryTimer) {
       clearInterval(gsiRetryTimer);
       gsiRetryTimer = null;
+    }
+  }
+
+  function stopHandoffPolling() {
+    handoffEpoch += 1;
+    if (handoffTimer) {
+      clearTimeout(handoffTimer);
+      handoffTimer = null;
+    }
+    if (handoffVisHandler) {
+      document.removeEventListener("visibilitychange", handoffVisHandler);
+      handoffVisHandler = null;
     }
   }
 
@@ -19,6 +36,10 @@ const AuthView = (() => {
 
   function escapeAttr(str) {
     return escapeHtml(str).replace(/"/g, "&quot;");
+  }
+
+  function providerLabel(provider) {
+    return provider === "apple" ? "Apple" : "Google";
   }
 
   async function sha256Hex(input) {
@@ -67,9 +88,85 @@ const AuthView = (() => {
     `;
   }
 
+  function renderBridgeMode(state) {
+    const mode = state.handoffMode;
+    if (bridgeCompletedUrl) {
+      return `
+        <header class="auth-hero">
+          <div class="auth-brand-mark">
+            <span class="sf-icon" data-sf="checkmark.circle.fill" style="width:28px;height:28px;"></span>
+          </div>
+          <h1 class="auth-title">Вход выполнен</h1>
+          <p class="auth-sub">Вернитесь в Telegram — аккаунт уже подключён в мини-приложении.</p>
+        </header>
+        <div class="capsule-form-card">
+          <a class="ios-pill-btn handoff-return-link" href="${escapeAttr(bridgeCompletedUrl)}" rel="noopener noreferrer">
+            Вернуться в Telegram
+          </a>
+        </div>
+      `;
+    }
+
+    const label = providerLabel(mode.provider);
+    return `
+      <header class="auth-hero">
+        <div class="auth-brand-mark">
+          <span class="sf-icon" data-sf="star.fill" style="width:26px;height:26px;"></span>
+        </div>
+        <h1 class="auth-title">Вход через ${label}</h1>
+        <p class="auth-sub">Подтвердите аккаунт в браузере. После входа вернитесь в Telegram.</p>
+      </header>
+
+      ${state.authNotice ? `<div class="ios-alert is-error">${escapeHtml(state.authNotice)}</div>` : ""}
+
+      <div class="capsule-form-card">
+        ${mode.provider === "google" ? `
+          <div id="google-gsi-slot" class="google-gsi-slot ${state.authLoading ? "is-disabled" : ""}"></div>
+          <button class="auth-social-btn auth-social-btn--google" id="btn-auth-google" type="button" ${state.authLoading ? "disabled" : ""}>
+            <span>Загрузка кнопки Google...</span>
+          </button>
+        ` : `
+          <button class="auth-social-btn auth-social-btn--apple" id="btn-auth-apple" type="button" ${state.authLoading ? "disabled" : ""}>
+            <span>${state.authLoading ? "Вход..." : "Продолжить с Apple"}</span>
+          </button>
+        `}
+      </div>
+    `;
+  }
+
+  function renderHandoffWaiting(state) {
+    const label = providerLabel(activeHandoff.provider);
+    return `
+      <header class="auth-hero">
+        <div class="auth-brand-mark">
+          <span class="sf-icon" data-sf="arrow.up.right.square" style="width:26px;height:26px;"></span>
+        </div>
+        <h1 class="auth-title">Завершите вход в браузере</h1>
+        <p class="auth-sub">Мы открыли страницу входа ${label} во внешнем браузере, чтобы обойти ограничения окна Telegram. После подтверждения вернитесь сюда.</p>
+      </header>
+
+      ${state.authNotice ? `<div class="ios-alert is-error">${escapeHtml(state.authNotice)}</div>` : ""}
+
+      <div class="capsule-form-card">
+        <button class="ios-pill-btn" id="btn-handoff-reopen" type="button">
+          Открыть браузер снова
+        </button>
+        <button class="auth-link-btn" id="btn-handoff-cancel" type="button">Отмена</button>
+      </div>
+    `;
+  }
+
   function render(state) {
     if (pendingOAuth) {
       return renderTenantPicker(state);
+    }
+
+    if (state.handoffMode) {
+      return renderBridgeMode(state);
+    }
+
+    if (activeHandoff) {
+      return renderHandoffWaiting(state);
     }
 
     const canUseTelegram = UniBoxAPI.hasTelegramInitData();
@@ -119,7 +216,7 @@ const AuthView = (() => {
       <div class="auth-divider"><span>или</span></div>
 
       <div class="auth-social-stack">
-        <div id="google-gsi-slot" class="google-gsi-slot ${state.authLoading ? "is-disabled" : ""}"></div>
+        ${canUseTelegram ? "" : `<div id="google-gsi-slot" class="google-gsi-slot ${state.authLoading ? "is-disabled" : ""}"></div>`}
         <button class="auth-social-btn auth-social-btn--google" id="btn-auth-google" type="button" ${state.authLoading ? "disabled" : ""}>
           <span class="auth-social-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18">
@@ -158,6 +255,19 @@ const AuthView = (() => {
     if (!pendingOAuth) return;
     handlers.setLoading(true, "");
     try {
+      if (pendingOAuth.handoffId) {
+        const res = await UniBoxAPI.completeAuthHandoff({
+          handoffId: pendingOAuth.handoffId,
+          provider: pendingOAuth.provider,
+          ...pendingOAuth.payload,
+          tenantId,
+        });
+        pendingOAuth = null;
+        bridgeCompletedUrl = res.return_url || "https://t.me/UniBoxBYApp";
+        handlers.setLoading(false, "");
+        return;
+      }
+
       if (pendingOAuth.provider === "google") {
         await UniBoxAPI.loginWithGoogle(pendingOAuth.payload.idToken, { tenantId });
       } else {
@@ -170,10 +280,10 @@ const AuthView = (() => {
     }
   }
 
-  async function handleOAuthError(provider, payload, err, handlers) {
+  async function handleOAuthError(provider, payload, err, handlers, handoffId = "") {
     if (err?.code === "TENANT_REQUIRED") {
       clearGsiRetryTimer();
-      pendingOAuth = { provider, payload };
+      pendingOAuth = { provider, payload, handoffId };
       try {
         await handlers.onLoadPublicTenants();
       } catch (_) {}
@@ -183,11 +293,83 @@ const AuthView = (() => {
     handlers.setLoading(false, err?.message || "Ошибка авторизации");
   }
 
-  function setupGoogleSignIn(container, handlers) {
+  function startHandoffPolling(handlers) {
+    stopHandoffPolling();
+    const myEpoch = handoffEpoch;
+    let consecutiveErrors = 0;
+
+    const tick = async () => {
+      if (!activeHandoff || myEpoch !== handoffEpoch) return;
+      try {
+        const res = await UniBoxAPI.pollAuthHandoff(activeHandoff.handoffId, activeHandoff.pollToken);
+        consecutiveErrors = 0;
+        if (myEpoch !== handoffEpoch) return;
+
+        if (res.status === "ready") {
+          stopHandoffPolling();
+          activeHandoff = null;
+          handlers.setLoading(true, "");
+          await handlers.onAuthenticated();
+          return;
+        }
+        if (res.status === "expired") {
+          stopHandoffPolling();
+          activeHandoff = null;
+          handlers.setLoading(false, "Время ожидания входа истекло. Попробуйте снова.");
+          return;
+        }
+      } catch (err) {
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 5) {
+          stopHandoffPolling();
+          activeHandoff = null;
+          handlers.setLoading(false, err?.message || "Потеряна связь с сервером при ожидании входа.");
+          return;
+        }
+      }
+
+      if (myEpoch === handoffEpoch && activeHandoff) {
+        handoffTimer = setTimeout(tick, 1500);
+      }
+    };
+
+    handoffVisHandler = () => {
+      if (document.visibilityState === "visible" && activeHandoff && myEpoch === handoffEpoch) {
+        if (handoffTimer) {
+          clearTimeout(handoffTimer);
+          handoffTimer = null;
+        }
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", handoffVisHandler);
+    handoffTimer = setTimeout(tick, 1500);
+  }
+
+  async function startExternalHandoff(provider, handlers) {
+    handlers.setLoading(true, "");
+    try {
+      const data = await UniBoxAPI.initAuthHandoff(provider);
+      activeHandoff = {
+        handoffId: data.handoff_id,
+        pollToken: data.poll_token,
+        bridgeUrl: data.bridge_url,
+        provider,
+      };
+      UniBoxAPI.openExternalUrl(data.bridge_url);
+      handlers.setLoading(false, "");
+      startHandoffPolling(handlers);
+    } catch (err) {
+      handlers.setLoading(false, err?.message || "Не удалось начать вход через браузер.");
+    }
+  }
+
+  function setupGoogleSignIn(container, state, handlers) {
     clearGsiRetryTimer();
     const clientId = UniBoxAPI.AUTH_CONFIG.googleClientId;
     const gsiSlot = container.querySelector("#google-gsi-slot");
     const fallbackBtn = container.querySelector("#btn-auth-google");
+    const handoffId = state.handoffMode?.handoffId || "";
 
     if (!clientId) {
       fallbackBtn?.addEventListener("click", () => {
@@ -212,10 +394,20 @@ const AuthView = (() => {
             clearGsiRetryTimer();
             handlers.setLoading(true, "");
             try {
-              await UniBoxAPI.loginWithGoogle(idToken);
-              await handlers.onAuthenticated();
+              if (handoffId) {
+                const res = await UniBoxAPI.completeAuthHandoff({
+                  handoffId,
+                  provider: "google",
+                  idToken,
+                });
+                bridgeCompletedUrl = res.return_url || "https://t.me/UniBoxBYApp";
+                handlers.setLoading(false, "");
+              } else {
+                await UniBoxAPI.loginWithGoogle(idToken);
+                await handlers.onAuthenticated();
+              }
             } catch (err) {
-              await handleOAuthError("google", { idToken }, err, handlers);
+              await handleOAuthError("google", { idToken }, err, handlers, handoffId);
             }
           },
           auto_select: false,
@@ -254,15 +446,16 @@ const AuthView = (() => {
         if (!mountGsi()) {
           handlers.setLoading(
             false,
-            "Не удалось загрузить окно Google. Если Telegram блокирует вход Google, используйте логин и пароль или вход через Telegram.",
+            "Не удалось загрузить окно Google. Попробуйте ещё раз или войдите по логину и паролю.",
           );
         }
       });
     }
   }
 
-  async function triggerAppleSignIn(handlers) {
+  async function triggerAppleSignIn(state, handlers) {
     const clientId = UniBoxAPI.AUTH_CONFIG.appleClientId;
+    const handoffId = state.handoffMode?.handoffId || "";
     if (!clientId) {
       handlers.setLoading(
         false,
@@ -304,10 +497,20 @@ const AuthView = (() => {
       };
 
       try {
-        await UniBoxAPI.loginWithApple(payload);
-        await handlers.onAuthenticated();
+        if (handoffId) {
+          const res = await UniBoxAPI.completeAuthHandoff({
+            handoffId,
+            provider: "apple",
+            ...payload,
+          });
+          bridgeCompletedUrl = res.return_url || "https://t.me/UniBoxBYApp";
+          handlers.setLoading(false, "");
+        } else {
+          await UniBoxAPI.loginWithApple(payload);
+          await handlers.onAuthenticated();
+        }
       } catch (err) {
-        await handleOAuthError("apple", payload, err, handlers);
+        await handleOAuthError("apple", payload, err, handlers, handoffId);
       }
     } catch (err) {
       if (err?.error === "popup_closed_by_user") {
@@ -331,6 +534,38 @@ const AuthView = (() => {
       return;
     }
 
+    if (state.handoffMode) {
+      if (bridgeCompletedUrl) return;
+      if (state.handoffMode.provider === "google") {
+        setupGoogleSignIn(container, state, handlers);
+      } else {
+        container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
+          triggerAppleSignIn(state, handlers);
+        });
+      }
+      return;
+    }
+
+    if (activeHandoff) {
+      container.querySelector("#btn-handoff-reopen")?.addEventListener("click", () => {
+        if (activeHandoff?.bridgeUrl) {
+          UniBoxAPI.openExternalUrl(activeHandoff.bridgeUrl);
+        }
+      });
+      container.querySelector("#btn-handoff-cancel")?.addEventListener("click", async () => {
+        const cur = activeHandoff;
+        stopHandoffPolling();
+        activeHandoff = null;
+        handlers.setLoading(false, "");
+        if (cur) {
+          await UniBoxAPI.cancelAuthHandoff(cur.handoffId, cur.pollToken);
+        }
+      });
+      return;
+    }
+
+    const canUseTelegram = UniBoxAPI.hasTelegramInitData();
+
     const form = container.querySelector("#auth-password-form");
     form?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -352,11 +587,19 @@ const AuthView = (() => {
       }
     });
 
-    setupGoogleSignIn(container, handlers);
-
-    container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
-      triggerAppleSignIn(handlers);
-    });
+    if (canUseTelegram) {
+      container.querySelector("#btn-auth-google")?.addEventListener("click", () => {
+        startExternalHandoff("google", handlers);
+      });
+      container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
+        startExternalHandoff("apple", handlers);
+      });
+    } else {
+      setupGoogleSignIn(container, state, handlers);
+      container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
+        triggerAppleSignIn(state, handlers);
+      });
+    }
 
     container.querySelector("#btn-auth-telegram")?.addEventListener("click", async () => {
       handlers.setLoading(true, "");
