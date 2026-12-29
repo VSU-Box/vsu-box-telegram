@@ -7,6 +7,14 @@ const AuthView = (() => {
   let handoffTimer = null;
   let handoffVisHandler = null;
   let bridgeCompletedUrl = "";
+  let preparedApple = null; // { rawNonce, hashedNonce }
+
+  async function prepareAppleNonce() {
+    const rawNonce = randomNonce(24);
+    const hashedNonce = await sha256Hex(rawNonce);
+    preparedApple = { rawNonce, hashedNonce };
+    return preparedApple;
+  }
 
   function clearGsiRetryTimer() {
     if (gsiRetryTimer) {
@@ -464,11 +472,20 @@ const AuthView = (() => {
       return;
     }
 
-    handlers.setLoading(true, "");
-    try {
-      const rawNonce = randomNonce(24);
-      const hashedNonce = await sha256Hex(rawNonce);
+    // В iOS Safari popup блокируется, если до appleAuth.signIn() был await или DOM re-render.
+    // Используем заранее вычисленный nonce и вызываем signIn() синхронно в клике.
+    if (!preparedApple) {
+      try {
+        await prepareAppleNonce();
+      } catch (_) {}
+      handlers.setLoading(false, "Подготовка входа через Apple... Нажмите кнопку ещё раз.");
+      return;
+    }
 
+    const { rawNonce, hashedNonce } = preparedApple;
+    preparedApple = null;
+
+    try {
       appleAuth.init({
         clientId,
         scope: "name email",
@@ -482,6 +499,8 @@ const AuthView = (() => {
       if (!idToken) {
         throw new Error("Apple не вернул id_token");
       }
+
+      handlers.setLoading(true, "");
 
       const payload = {
         idToken,
@@ -507,11 +526,13 @@ const AuthView = (() => {
         await handleOAuthError("apple", payload, err, handlers, handoffId);
       }
     } catch (err) {
+      prepareAppleNonce().catch(() => {});
       if (err?.error === "popup_closed_by_user") {
         handlers.setLoading(false, "");
         return;
       }
-      handlers.setLoading(false, err?.message || "Вход через Apple отменён или недоступен.");
+      const detail = err?.message || (err?.error ? `Ошибка Apple Sign-In: ${err.error}` : "");
+      handlers.setLoading(false, detail || "Вход через Apple отменён или недоступен.");
     }
   }
 
@@ -533,6 +554,7 @@ const AuthView = (() => {
       if (state.handoffMode.provider === "google") {
         setupGoogleSignIn(container, state, handlers);
       } else {
+        if (!preparedApple) prepareAppleNonce().catch(() => {});
         container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
           triggerAppleSignIn(state, handlers);
         });
@@ -590,6 +612,7 @@ const AuthView = (() => {
       });
     } else {
       setupGoogleSignIn(container, state, handlers);
+      if (!preparedApple) prepareAppleNonce().catch(() => {});
       container.querySelector("#btn-auth-apple")?.addEventListener("click", () => {
         triggerAppleSignIn(state, handlers);
       });
