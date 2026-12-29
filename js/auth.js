@@ -237,12 +237,6 @@ const AuthView = (() => {
           </span>
           <span>Войти через Apple</span>
         </button>
-
-        ${canUseTelegram ? `
-          <button class="auth-social-btn auth-social-btn--telegram" id="btn-auth-telegram" type="button" ${state.authLoading ? "disabled" : ""}>
-            <span>Войти через Telegram</span>
-          </button>
-        ` : ""}
       </div>
 
       <p class="auth-footnote">
@@ -600,16 +594,6 @@ const AuthView = (() => {
         triggerAppleSignIn(state, handlers);
       });
     }
-
-    container.querySelector("#btn-auth-telegram")?.addEventListener("click", async () => {
-      handlers.setLoading(true, "");
-      try {
-        await UniBoxAPI.authenticateTelegram();
-        await handlers.onAuthenticated();
-      } catch (err) {
-        handlers.setLoading(false, err?.message || "Не удалось войти через Telegram");
-      }
-    });
   }
 
   return { render, bindEvents };
