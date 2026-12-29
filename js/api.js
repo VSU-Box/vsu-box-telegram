@@ -417,6 +417,13 @@ const UniBoxAPI = (() => {
     });
   }
 
+  async function redeemPromoCode(code) {
+    return request("/api/billing/promo/redeem", {
+      method: "POST",
+      body: JSON.stringify({ code: String(code || "").trim() }),
+    });
+  }
+
   function openTelegramInvoice(invoiceUrl) {
     return new Promise((resolve) => {
       if (!canOpenTelegramInvoice()) {
@@ -520,6 +527,7 @@ const UniBoxAPI = (() => {
     fetchPublicTenants,
     fetchBillingPlans,
     createTelegramStarsInvoice,
+    redeemPromoCode,
     openTelegramInvoice,
     fetchFaculties,
     fetchGroups,

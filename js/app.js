@@ -75,6 +75,10 @@
     pollingEntitlement: false,
     paymentMessage: "",
     paymentMessageType: "",
+    promoDraft: "",
+    redeemingPromo: false,
+    promoMessage: "",
+    promoMessageType: "",
     faculties: [],
     groups: [],
     teachers: [],
@@ -279,6 +283,61 @@
     }
   }
 
+  async function handleRedeemPromo(rawCode) {
+    if (state.redeemingPromo) return;
+    const code = String(rawCode || state.promoDraft || "").trim().toUpperCase();
+    if (code.length < 4) {
+      state.promoMessage = "Введите промокод (минимум 4 символа).";
+      state.promoMessageType = "error";
+      renderScreen();
+      return;
+    }
+
+    const epoch = sessionEpoch;
+    state.promoDraft = code;
+    state.redeemingPromo = true;
+    state.promoMessage = "";
+    renderScreen();
+
+    try {
+      const res = await UniBoxAPI.redeemPromoCode(code);
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      state.redeemingPromo = false;
+      state.promoDraft = "";
+      const days = Number(res?.granted_days || 0);
+      if (res?.banked) {
+        state.promoMessage = `Код активирован: +${days} дн. сохранены в запасе и запустятся после окончания подписки в сторе.`;
+      } else {
+        state.promoMessage = `Код активирован: +${days} дн. к подписке Uni Box Premium.`;
+      }
+      state.promoMessageType = "success";
+      showToast("Промокод активирован");
+
+      try {
+        const bootData = await UniBoxAPI.fetchBootstrap();
+        if (epoch === sessionEpoch && state.authenticated) {
+          applyBootstrapData(bootData);
+        }
+      } catch (_) {}
+      renderScreen();
+    } catch (err) {
+      if (epoch !== sessionEpoch || !state.authenticated) return;
+      state.redeemingPromo = false;
+      const codeErr = err?.code || "";
+      let msg = err?.message || "Не удалось активировать промокод";
+      if (codeErr === "PROMO_CHANNEL_FORBIDDEN") {
+        msg = "Активация промокодов недоступна в этом канале.";
+      } else if (codeErr === "PROMO_ALREADY_REDEEMED") {
+        msg = "Вы уже активировали этот промокод.";
+      } else if (codeErr === "PROMO_EXHAUSTED") {
+        msg = "Лимит активаций этого промокода исчерпан.";
+      }
+      state.promoMessage = msg;
+      state.promoMessageType = "error";
+      renderScreen();
+    }
+  }
+
   async function handleAuthenticated() {
     const epoch = ++sessionEpoch;
     state.authLoading = true;
@@ -331,6 +390,10 @@
     state.pollingEntitlement = false;
     state.paymentMessage = "";
     state.paymentMessageType = "";
+    state.promoDraft = "";
+    state.redeemingPromo = false;
+    state.promoMessage = "";
+    state.promoMessageType = "";
     state.editingProfile = false;
     state.workModeEditorOpen = true;
     state.authDraftUsername = "";
@@ -381,6 +444,12 @@
         },
         onPay: () => {
           handlePayWithStars();
+        },
+        onPromoInput: (val) => {
+          state.promoDraft = val;
+        },
+        onRedeemPromo: (val) => {
+          handleRedeemPromo(val);
         },
       });
     } else if (state.activeTab === "schedule" && state.showSchedule) {

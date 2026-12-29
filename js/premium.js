@@ -6,6 +6,10 @@ const PremiumView = (() => {
     apple_iap: "App Store",
     bepaid_erip: "bePaid / ЕРИП",
     bepaid: "bePaid / ЕРИП",
+    promo: "Промокод",
+    gift_code: "Подарочный код",
+    bonus_escrow: "Бонусные дни",
+    referral: "Реферальный бонус",
     admin_manual: "Выдано вручную",
     admin_grant: "Выдано вручную",
     admin_bypass: "Админ-доступ",
@@ -53,10 +57,17 @@ const PremiumView = (() => {
     return `~${perMonth} Stars / мес.`;
   }
 
+  function formatBankedDays(seconds) {
+    const days = Math.floor(Number(seconds || 0) / 86400);
+    if (days <= 0) return "";
+    return `В запасе: ${days} дн. (запустятся после окончания подписки в сторе)`;
+  }
+
   function renderStatusCard(user) {
     const isPremium = Boolean(user?.is_premium);
     const ent = user?.entitlement || {};
     const expiresLabel = formatDateRu(user?.premium_expires_at);
+    const bankedLabel = formatBankedDays(ent.bonus_banked_seconds);
     const sources = Array.isArray(ent.sources)
       ? ent.sources.map((s) => SOURCE_LABELS[s] || s).filter(Boolean)
       : [];
@@ -70,6 +81,7 @@ const PremiumView = (() => {
           </div>
           <div class="premium-status-title">Uni Box Premium</div>
           <div class="premium-status-sub">Бессрочный доступ для вашего аккаунта</div>
+          ${bankedLabel ? `<div class="premium-status-banked">${escapeHtml(bankedLabel)}</div>` : ""}
         </div>
       `;
     }
@@ -83,6 +95,7 @@ const PremiumView = (() => {
           </div>
           <div class="premium-status-title">Uni Box Premium</div>
           <div class="premium-status-sub">${expiresLabel ? `Действует до ${escapeHtml(expiresLabel)}` : "Подписка активна"}</div>
+          ${bankedLabel ? `<div class="premium-status-banked">${escapeHtml(bankedLabel)}</div>` : ""}
         </div>
       `;
     }
@@ -189,6 +202,36 @@ const PremiumView = (() => {
     `;
   }
 
+  function renderPromoSection(state) {
+    if (!state.features?.premium_promo_codes) return "";
+    const draft = escapeAttr(state.promoDraft || "");
+    const busy = Boolean(state.redeemingPromo);
+
+    return `
+      <div class="ios-section-label">Промокод</div>
+      <form class="promo-redeem-card" id="form-promo-redeem" autocomplete="off">
+        <input
+          type="text"
+          id="input-promo-code"
+          class="ios-control promo-input"
+          placeholder="Введите код"
+          value="${draft}"
+          maxlength="64"
+          autocapitalize="characters"
+          spellcheck="false"
+          ${busy ? "disabled" : ""}
+        />
+        <button
+          type="submit"
+          class="ios-pill-btn promo-apply-btn"
+          id="btn-promo-redeem"
+          ${busy ? "disabled" : ""}
+        >${busy ? "..." : "Применить"}</button>
+      </form>
+      ${state.promoMessage ? `<div class="ios-alert ${state.promoMessageType === "success" ? "is-success" : "is-error"}" style="margin-top:8px;">${escapeHtml(state.promoMessage)}</div>` : ""}
+    `;
+  }
+
   function render(state) {
     const user = state.user || {};
     const plans = Array.isArray(state.billingPlans) ? state.billingPlans : [];
@@ -240,6 +283,8 @@ const PremiumView = (() => {
         Подписка разовая (без автосписаний). После оплаты активируется автоматически на вашем аккаунте Uni Box.
       </p>
 
+      ${renderPromoSection(state)}
+
       ${renderBenefits(state)}
 
       <div class="ios-footer-version">
@@ -264,6 +309,16 @@ const PremiumView = (() => {
 
     container.querySelector("#btn-pay-stars")?.addEventListener("click", () => {
       handlers.onPay();
+    });
+
+    const promoInput = container.querySelector("#input-promo-code");
+    promoInput?.addEventListener("input", () => {
+      handlers.onPromoInput?.(promoInput.value);
+    });
+
+    container.querySelector("#form-promo-redeem")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handlers.onRedeemPromo?.(promoInput?.value || "");
     });
 
     container.querySelector("#btn-premium-terms")?.addEventListener("click", () => {
